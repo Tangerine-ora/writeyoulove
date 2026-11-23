@@ -1,33 +1,35 @@
 import 'dart:convert';
-import 'dart:io';
-
-import 'package:path_provider/path_provider.dart';
 
 import '../models/component_template.dart';
 import '../models/document.dart';
 import '../models/preferences.dart';
 
-/// 基于 JSON 文件的简单存储 —— 跨平台，无 Isar 依赖
+import 'app_db_io_stub.dart'
+    if (dart.library.io) 'app_db_io_impl.dart'
+    if (dart.library.js_interop) 'app_db_web_impl.dart';
+
+/// 各平台实现共享的抽象基类 —— 条件 import 会自动注入真正实现
+abstract class AppDbPlatformBase {
+  Future<String?> readValue(String key);
+  Future<void> writeValue(String key, String content);
+}
+
+/// 存储抽象层 —— 按平台选择实现
+///   io          → dart:io File JSON
+///   js_interop  → shared_preferences (IndexedDB)
 class AppDb {
   AppDb._();
   static final AppDb instance = AppDb._();
 
-  String? _dir;
+  final AppDbPlatformBase _platform = AppDbPlatform.instance;
 
-  Future<String> get dir async {
-    if (_dir != null) return _dir!;
-    final d = await getApplicationDocumentsDirectory();
-    _dir = d.path;
-    return _dir!;
-  }
-
-  Future<String> get _documentsPath async => '${await dir}/wy_documents.json';
-  Future<String> get _prefsPath async => '${await dir}/wy_preferences.json';
-  Future<String> get _templatesPath async => '${await dir}/wy_templates.json';
+  String get _documentsKey => 'wy_documents_v1';
+  String get _prefsKey => 'wy_preferences_v1';
+  String get _templatesKey => 'wy_templates_v1';
 
   Future<List<Document>> loadAllDocuments() async {
     try {
-      final content = await _readFile(await _documentsPath);
+      final content = await _platform.readValue(_documentsKey);
       if (content == null) return [];
       final list = jsonDecode(content) as List<dynamic>;
       return list.map((e) => Document.fromMap(e as Map<String, dynamic>)).toList();
@@ -38,12 +40,12 @@ class AppDb {
 
   Future<void> saveAllDocuments(List<Document> docs) async {
     final list = docs.map((d) => d.toMap()).toList();
-    await _writeFile(await _documentsPath, jsonEncode(list));
+    await _platform.writeValue(_documentsKey, jsonEncode(list));
   }
 
   Future<Preferences> loadPreferences() async {
     try {
-      final content = await _readFile(await _prefsPath);
+      final content = await _platform.readValue(_prefsKey);
       if (content == null) return Preferences();
       return Preferences.fromMap(jsonDecode(content) as Map<String, dynamic>);
     } catch (_) {
@@ -52,12 +54,12 @@ class AppDb {
   }
 
   Future<void> savePreferences(Preferences p) async {
-    await _writeFile(await _prefsPath, jsonEncode(p.toMap()));
+    await _platform.writeValue(_prefsKey, jsonEncode(p.toMap()));
   }
 
   Future<List<ComponentTemplate>> loadTemplates() async {
     try {
-      final content = await _readFile(await _templatesPath);
+      final content = await _platform.readValue(_templatesKey);
       if (content == null) return [];
       final list = jsonDecode(content) as List<dynamic>;
       return list.map((e) => ComponentTemplate.fromMap(e as Map<String, dynamic>)).toList();
@@ -67,21 +69,6 @@ class AppDb {
   }
 
   Future<void> saveAllTemplates(List<ComponentTemplate> ts) async {
-    await _writeFile(await _templatesPath, jsonEncode(ts.map((t) => t.toMap()).toList()));
-  }
-
-  Future<String?> _readFile(String path) async {
-    try {
-      final f = File(path);
-      if (!await f.exists()) return null;
-      return await f.readAsString();
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _writeFile(String path, String content) async {
-    await Directory(path.substring(0, path.lastIndexOf('/'))).create(recursive: true);
-    await File(path).writeAsString(content, encoding: utf8);
+    await _platform.writeValue(_templatesKey, jsonEncode(ts.map((t) => t.toMap()).toList()));
   }
 }
