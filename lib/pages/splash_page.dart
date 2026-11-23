@@ -16,11 +16,8 @@ class SplashPage extends StatelessWidget {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          final entry = prefs.homeEntry;
           Navigator.of(ctx).pushReplacement(
-            MaterialPageRoute(
-              builder: (_) => DraftListPage(openProfile: entry == 'published'),
-            ),
+            MaterialPageRoute(builder: (_) => const DraftListPage()),
           );
         });
         return const Scaffold(

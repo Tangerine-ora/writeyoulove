@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/preferences.dart';
 import '../providers/preferences_provider.dart';
 
-/// 全局偏好面板 —— 不绑定单篇文档
+/// 设置页 —— 个人资料 + 全局偏好
 class PreferencesPage extends StatelessWidget {
   const PreferencesPage({super.key});
 
@@ -14,12 +14,14 @@ class PreferencesPage extends StatelessWidget {
     final p = prefs.prefs;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('偏好设置')),
+      appBar: AppBar(title: const Text('设置')),
       body: prefs.loading || p == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                _buildProfileHeader(),
+                _divider(),
                 _section('普通写作'),
                 SwitchListTile(
                   title: const Text('自动首行缩进'),
@@ -39,17 +41,6 @@ class PreferencesPage extends StatelessWidget {
                   subtitle: const Text('仅支持底部翻页按钮；不支持点击翻页或键盘快捷键'),
                   value: p.hidePageTurnButton,
                   onChanged: (v) => prefs.updatePrefs((pp) => pp..hidePageTurnButton = v),
-                ),
-                _divider(),
-                _section('App 启动入口'),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'drafts', label: Text('草稿箱')),
-                    ButtonSegment(value: 'published', label: Text('已发布展示页')),
-                  ],
-                  selected: {p.homeEntry},
-                  onSelectionChanged: (s) =>
-                      prefs.updatePrefs((pp) => pp..homeEntry = s.first),
                 ),
                 _divider(),
                 _section('字数统计规则'),
@@ -82,6 +73,30 @@ class PreferencesPage extends StatelessWidget {
                 ),
               ],
             ),
+    );
+  }
+
+  Widget _buildProfileHeader() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 26,
+            backgroundColor: Color(0xFF8B5A2B),
+            child: Icon(Icons.person, color: Colors.white, size: 28),
+          ),
+          const SizedBox(width: 14),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('本地创作者', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
+              const SizedBox(height: 2),
+              Text('所有内容保存在本地设备', style: TextStyle(fontSize: 12, color: const Color(0xFF795548).withOpacity(0.8))),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

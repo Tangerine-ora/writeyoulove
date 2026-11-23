@@ -10,11 +10,9 @@ import 'document_editor_router.dart';
 import 'preferences_page.dart';
 import 'published_page.dart';
 
-/// 草稿箱列表（含个人主页视图，可来回切换）
+/// 草稿箱 + 已发布作品合并页
 class DraftListPage extends StatefulWidget {
-  final bool openProfile;
-
-  const DraftListPage({super.key, this.openProfile = false});
+  const DraftListPage({super.key});
 
   @override
   State<DraftListPage> createState() => _DraftListPageState();
@@ -23,7 +21,6 @@ class DraftListPage extends StatefulWidget {
 class _DraftListPageState extends State<DraftListPage> {
   final Set<String> _selected = {};
   bool _selectMode = false;
-  bool _showProfile = false;
   List<Document> _publishedDocs = [];
 
   @override
@@ -31,37 +28,30 @@ class _DraftListPageState extends State<DraftListPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<DraftListProvider>().refresh();
-      if (widget.openProfile) _switchToProfile();
+      _loadPublished();
     });
   }
 
-  Future<void> _switchToProfile() async {
+  Future<void> _loadPublished() async {
     final docs = await DocumentRepository.instance.listAll(isPublished: true);
     if (!mounted) return;
     setState(() {
       _publishedDocs = docs.where((d) => d.docMode == DocMode.layout).toList();
-      _showProfile = true;
-      _selectMode = false;
-      _selected.clear();
     });
+  }
+
+  void _openSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PreferencesPage()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final list = context.watch<DraftListProvider>();
+    final drafts = list.docs.where((d) => !d.isPublished).toList();
 
-    // ====== 个人主页视图 ======
-    if (_showProfile) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFFDF8F0),
-        body: PublishedView(
-          docs: _publishedDocs,
-          onSwitchBack: () => setState(() => _showProfile = false),
-        ),
-      );
-    }
-
-    // ====== 草稿箱视图 ======
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -81,28 +71,20 @@ class _DraftListPageState extends State<DraftListPage> {
                         _selected.clear();
                         _selectMode = false;
                       });
+                      _loadPublished();
                     },
             ),
           if (!_selectMode) ...[
-            // 筛选 + 搜索
             IconButton(
               icon: const Icon(Icons.filter_list),
               tooltip: '筛选与搜索',
               onPressed: _showFilterSheet,
             ),
-            IconButton(
-              icon: const Icon(Icons.settings),
-              tooltip: '偏好设置',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const PreferencesPage()),
-              ),
-            ),
-            // 头像 → 个人主页
+            // 头像 → 设置页
             Padding(
               padding: const EdgeInsets.only(right: 12, left: 2),
               child: GestureDetector(
-                onTap: _switchToProfile,
+                onTap: _openSettings,
                 child: Container(
                   width: 34,
                   height: 34,
@@ -126,32 +108,167 @@ class _DraftListPageState extends State<DraftListPage> {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showNewModeSheet,
-        child: const Icon(Icons.add),
-      ),
-      body: Column(
-        children: [
-          _buildActiveFilterChip(),
-          Expanded(
-            child: list.loading
-                ? const Center(child: CircularProgressIndicator())
-                : list.docs.isEmpty
-                    ? _buildEmpty()
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: list.docs.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (_, i) => _buildDocCard(list.docs[i]),
-                      ),
-          ),
-        ],
+      floatingActionButton: _selectMode
+          ? null
+          : FloatingActionButton(
+              onPressed: _showNewModeSheet,
+              child: const Icon(Icons.add),
+            ),
+      body: list.loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 90),
+              children: [
+                _buildActiveFilterChip(),
+                if (_publishedDocs.isNotEmpty) ...[
+                  _sectionHeader('我的发布'),
+                  _buildPublishedStrip(),
+                ],
+                _sectionHeader('草稿'),
+                if (drafts.isEmpty)
+                  _buildEmpty()
+                else
+                  for (final doc in drafts)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                      child: _buildDocCard(doc),
+                    ),
+              ],
+            ),
+    );
+  }
+
+  Widget _sectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF8B5A2B),
+        ),
       ),
     );
   }
 
   // =====================================
-  // 筛选：当前激活筛选 Chip + 点击弹 BottomSheet
+  // 已发布作品：横向错位卡片
+  // =====================================
+
+  Widget _buildPublishedStrip() {
+    return SizedBox(
+      height: 208,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _publishedDocs.length,
+        itemBuilder: (ctx, i) {
+          // 奇偶错位，形成错踪感
+          final isEven = i.isEven;
+          return Padding(
+            padding: EdgeInsets.only(
+              right: 12,
+              top: isEven ? 12 : 0,
+              bottom: isEven ? 0 : 12,
+            ),
+            child: _buildPublishedCard(_publishedDocs[i]),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildPublishedCard(Document doc) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => PublishedReaderPage(doc: doc)),
+      ),
+      child: Container(
+        width: 148,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF8B5A2B).withOpacity(0.18),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      const Color(0xFF8B5A2B).withOpacity(0.16),
+                      const Color(0xFFC89B5B).withOpacity(0.24),
+                      const Color(0xFFF2E9DA).withOpacity(0.4),
+                    ],
+                  ),
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.menu_book,
+                    size: 30,
+                    color: const Color(0xFF8B5A2B).withOpacity(0.35),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _layoutPreview(doc),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: const Color(0xFF3E2723).withOpacity(0.4),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    doc.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF3E2723),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _layoutPreview(Document doc) {
+    var s = doc.layoutContent;
+    s = s.replaceAll(RegExp(r'<[^>]+>'), '');
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (s.length > 30) s = s.substring(0, 30);
+    return s.isEmpty ? '暂无简介' : s;
+  }
+
+  // =====================================
+  // 筛选 + 搜索 BottomSheet
   // =====================================
 
   Widget _buildActiveFilterChip() {
@@ -387,12 +504,14 @@ class _DraftListPageState extends State<DraftListPage> {
       context,
       MaterialPageRoute(builder: (_) => const DocumentEditorRouter()),
     ).then((_) {
-      if (mounted) context.read<DraftListProvider>().refresh();
+      if (!mounted) return;
+      context.read<DraftListProvider>().refresh();
+      _loadPublished();
     });
   }
 
   // =====================================
-  // 卡片 / 空态 / 工具方法
+  // 草稿卡片 / 空态 / 工具方法
   // =====================================
 
   Widget _buildDocCard(Document doc) {
@@ -433,7 +552,9 @@ class _DraftListPageState extends State<DraftListPage> {
               context,
               MaterialPageRoute(builder: (_) => const DocumentEditorRouter()),
             ).then((_) {
-              if (mounted) context.read<DraftListProvider>().refresh();
+              if (!mounted) return;
+              context.read<DraftListProvider>().refresh();
+              _loadPublished();
             });
           }
         },
@@ -459,8 +580,8 @@ class _DraftListPageState extends State<DraftListPage> {
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: doc.isPublished ? Colors.green.withOpacity(0.15) : const Color(0xFFD7C4A8).withOpacity(0.3), borderRadius: BorderRadius.circular(4)),
-                          child: Text(doc.isPublished ? '已发布' : '草稿', style: TextStyle(fontSize: 11, color: doc.isPublished ? Colors.green : const Color(0xFF795548))),
+                          decoration: BoxDecoration(color: const Color(0xFFD7C4A8).withOpacity(0.3), borderRadius: BorderRadius.circular(4)),
+                          child: const Text('草稿', style: TextStyle(fontSize: 11, color: Color(0xFF795548))),
                         ),
                       ],
                     ),
@@ -479,14 +600,17 @@ class _DraftListPageState extends State<DraftListPage> {
   }
 
   Widget _buildEmpty() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.inbox, size: 64, color: Color(0xFFD7C4A8)),
-          const SizedBox(height: 12),
-          Text('没有草稿，点右下角 + 创建新文档', style: TextStyle(color: Colors.grey.shade600)),
-        ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.inbox, size: 64, color: Color(0xFFD7C4A8)),
+            const SizedBox(height: 12),
+            Text('没有草稿，点右下角 + 创建新文档', style: TextStyle(color: Colors.grey.shade600)),
+          ],
+        ),
       ),
     );
   }
