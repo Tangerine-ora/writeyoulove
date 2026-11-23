@@ -92,8 +92,7 @@
     return root.innerHTML;
   };
 
-  window.__WY_TOOLBAR_ACTION__ = function(action) {
-    // 把按钮操作路由到具体实现
+  window.__WY_TOOLBAR_ACTION__ = function(action, extra) {
     const handlers = {
       'insert-page': () => {
         const pb = document.createElement('page-break');
@@ -101,12 +100,38 @@
         const ps = document.createElement('page-setting');
         ps.setAttribute('bg', '#FDF8F0');
         root.appendChild(ps);
-        root.focus();
+        ps.contentEditable = 'true';
+        ps.focus();
       },
-      'duplicate-page': () => { /* 查找当前页并复制 */ },
-      'delete-page': () => { /* 删除当前选中页 */ },
-      'bg-setting': () => { /* 弹背景配置面板，Flutter 侧可弹 Flutter 弹窗 */ },
-      'z-layer': () => { /* 弹窗层级设置 */ },
+      'duplicate-page': () => {
+        // 找最后一个 page-setting，把它后面的内容复制一份
+        const pages = root.querySelectorAll('page-setting');
+        if (pages.length === 0) return;
+        const last = pages[pages.length - 1];
+        const clone = last.cloneNode(true);
+        const pb = document.createElement('page-break');
+        last.parentNode.insertBefore(pb, last.nextSibling);
+        last.parentNode.insertBefore(clone, pb.nextSibling);
+        _bindInteractions();
+      },
+      'delete-page': () => {
+        const pages = root.querySelectorAll('page-setting');
+        if (pages.length <= 1) return; // 至少留一页
+        const last = pages[pages.length - 1];
+        const prevPb = last.previousElementSibling;
+        if (prevPb && prevPb.tagName.toLowerCase() === 'page-break') prevPb.remove();
+        last.remove();
+        _bindInteractions();
+      },
+      // 带参数从 Flutter 传入颜色
+      'bg-setting': () => {
+        // 在 Flutter 侧弹颜色选择对话框，选完再调用 __WY_APPLY_BG__
+        document._wyBgTarget = true;
+      },
+      'text-bg': () => {
+        // 同 bg-setting，Flutter 侧选颜色后调 __WY_APPLY_TEXT_BG__
+        document._wyTextBgTarget = true;
+      },
       'comp-expand': () => {
         const sel = window.getSelection();
         if (!sel.rangeCount) return;
@@ -138,12 +163,42 @@
       },
       'comp-pagebreak': () => {
         const pb = document.createElement('page-break');
-        window.getSelection().getRangeAt(0).insertNode(pb);
+        const sel = window.getSelection();
+        if (sel.rangeCount) {
+          sel.getRangeAt(0).insertNode(pb);
+        } else {
+          root.appendChild(pb);
+        }
       },
-      'text-bg': () => { /* 弹文字衬底配置 */ },
-      'page-animation': () => { /* 翻页动画偏好 */ },
     };
     if (handlers[action]) handlers[action]();
+  };
+
+  // Flutter 侧选完颜色后调用
+  window.__WY_APPLY_BG__ = function(color) {
+    const pages = root.querySelectorAll('page-setting');
+    if (pages.length === 0) return;
+    const last = pages[pages.length - 1];
+    last.setAttribute('bg', color);
+    last.style.backgroundColor = color;
+  };
+
+  window.__WY_APPLY_TEXT_BG__ = function(color) {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    if (range.collapsed) return;
+    const span = document.createElement('span');
+    span.className = 'wy-text-bg';
+    span.style.background = color;
+    try {
+      range.surroundContents(span);
+    } catch(e) {
+      // 跨节点选区时退化：只包住起始节点
+      span.textContent = range.toString();
+      range.deleteContents();
+      range.insertNode(span);
+    }
   };
 
   function _bindInteractions() {

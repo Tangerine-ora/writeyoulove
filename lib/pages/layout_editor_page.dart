@@ -134,7 +134,111 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   }
 
   void _onToolbarAction(String action) {
-    _controller.runJavaScript('window.__WY_TOOLBAR_ACTION__("$action");');
+    switch (action) {
+      case 'bg-setting':
+        _pickColorForBg();
+        break;
+      case 'text-bg':
+        _pickColorForTextBg();
+        break;
+      case 'z-layer':
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('页面层级设置（待实现）')),
+        );
+      case 'page-animation':
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('翻页动画偏好（去设置页调整）')),
+        );
+      default:
+        _controller.runJavaScript('window.__WY_TOOLBAR_ACTION__("$action");');
+    }
+  }
+
+  Future<void> _pickColorForBg() async {
+    final color = await _showColorPicker('设置当前页背景色', const Color(0xFFFDF8F0));
+    if (color == null) return;
+    final hex = '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+    await _controller.runJavaScript('window.__WY_APPLY_BG__("$hex");');
+  }
+
+  Future<void> _pickColorForTextBg() async {
+    final color = await _showColorPicker('设置选中文字衬底色', Colors.white);
+    if (color == null) return;
+    final hex = '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+    await _controller.runJavaScript('window.__WY_APPLY_TEXT_BG__("$hex");');
+  }
+
+  Future<Color?> _showColorPicker(String title, Color initial) async {
+    // 给几个预设色 + 一个输入框，Web 上 flutter_colorpicker 太重，用这个轻量方案
+    const presets = [
+      Color(0xFFFDF8F0), Color(0xFFF2E9DA), Color(0xFFE8DCC8),
+      Color(0xFFD7C4A8), Color(0xFF8B5A2B), Color(0xFFC89B5B),
+      Color(0xFFFFFFFF), Color(0xFFF8E8E8), Color(0xFFE8F0E8),
+      Color(0xFFE8ECF0), Color(0xFFF0E8F0), Color(0xFF2D2D2D),
+    ];
+    Color picked = initial;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title),
+        content: StatefulBuilder(
+          builder: (ctx, set) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('预设颜色', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: presets.map((c) {
+                  final isSelected = c.value == picked.value;
+                  return GestureDetector(
+                    onTap: () => set(() => picked = c),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isSelected ? const Color(0xFF8B5A2B) : Colors.black12,
+                          width: isSelected ? 3 : 1,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Container(width: 32, height: 32, decoration: BoxDecoration(color: picked, shape: BoxShape.circle, border: Border.all(color: Colors.black12))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '当前：#${picked.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF8B5A2B)),
+            onPressed: () => Navigator.pop(ctx, picked),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    return picked;
   }
 
   Future<void> _save() async {

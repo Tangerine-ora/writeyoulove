@@ -4,24 +4,7 @@ import '../models/document.dart';
 import '../models/doc_mode.dart';
 import '../db/app_db.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
-
-/// 纯文本 Delta 转换
-String deltaToPlain(Delta delta) {
-  final buffer = StringBuffer();
-  for (final op in delta.toJson()) {
-    if (op is Map<String, dynamic>) {
-      final insert = op['insert'];
-      if (insert is String) buffer.write(insert);
-    }
-  }
-  return buffer.toString();
-}
-
-Delta deltaFromJsonString(String json) {
-  final ops = jsonDecode(json);
-  final list = ops is List ? ops : (ops as Map<String, dynamic>)['ops'] as List<dynamic>? ?? [];
-  return Delta.fromJson(list);
-}
+import 'delta_utils.dart';
 
 /// 导出服务
 class ExportService {

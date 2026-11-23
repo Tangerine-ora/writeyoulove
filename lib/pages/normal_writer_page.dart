@@ -10,8 +10,9 @@ import '../models/doc_mode.dart';
 import '../providers/document_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../services/delta_html_converter.dart';
-import '../services/export_service.dart' hide deltaFromJsonString, deltaToPlain;
-import '../services/word_counter.dart' show WordCounter, deltaFromJsonString, deltaToPlain;
+import '../services/delta_utils.dart';
+import '../services/export_service.dart';
+import '../services/word_counter.dart' show WordCounter;
 import 'document_editor_router.dart';
 import 'mode_switch_dialog.dart';
 
@@ -63,6 +64,26 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
       _undoStack.add(currentDelta);
       _redoStack.clear();
     }
+    _tryAutoIndent();
+  }
+
+  void _tryAutoIndent() {
+    final prefs = context.read<PreferencesProvider>();
+    if (prefs.prefs == null || !prefs.prefs!.autoIndent) return;
+
+    final sel = _controller.selection;
+    if (!sel.isValid) return;
+    final plain = deltaToPlain(_controller.document.toDelta());
+    if (sel.start <= 0) return;
+    if (sel.start >= plain.length) return;
+    final charBefore = plain[sel.start - 1];
+    if (charBefore != '\n') return;
+    if (sel.start + 1 < plain.length) {
+      final afterNewline = plain.substring(sel.start, sel.start + 2);
+      if (afterNewline == '\u3000\u3000') return;
+    }
+    _controller.document.insert(sel.start, '\u3000\u3000');
+    // document.insert 会自带光标移动到插入后位置
   }
 
   @override

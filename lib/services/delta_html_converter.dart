@@ -4,6 +4,7 @@ import 'package:dart_quill_delta/dart_quill_delta.dart';
 
 import '../constants/app_constants.dart';
 import '../models/doc_mode.dart';
+import 'delta_utils.dart';
 
 /// Delta (JSON string) ↔ HTML 转换器
 class DeltaHtmlConverter {
@@ -17,25 +18,12 @@ class DeltaHtmlConverter {
     try {
       final ops = jsonDecode(deltaJson);
       final list = ops is List ? ops : (ops as Map<String, dynamic>)['ops'] as List<dynamic>? ?? [];
-      final plain = _deltaToPlain(Delta.fromJson(list));
+      final plain = deltaToPlain(Delta.fromJson(list));
       final paragraphs = plain.split('\n').where((p) => p.isNotEmpty).map((p) => '<p>${_escapeHtml(p)}</p>').join('\n');
       return _wrapWithDefaultPageSetting(paragraphs);
     } catch (e) {
       return _wrapWithDefaultPageSetting('<p>${_escapeHtml(deltaJson)}</p>');
     }
-  }
-
-  /// Delta → 纯文本（dart_quill_delta 10.x 没有 toPlainText，自己遍历 ops）
-  String _deltaToPlain(Delta delta) {
-    final buffer = StringBuffer();
-    final ops = delta.toJson();
-    for (final op in ops) {
-      if (op is Map<String, dynamic>) {
-        final insert = op['insert'];
-        if (insert is String) buffer.write(insert);
-      }
-    }
-    return buffer.toString();
   }
 
   String _wrapWithDefaultPageSetting(String innerHtml) {

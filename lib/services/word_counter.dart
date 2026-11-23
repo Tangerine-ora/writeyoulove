@@ -1,27 +1,6 @@
-import 'dart:convert';
-
-import 'package:dart_quill_delta/dart_quill_delta.dart';
-
 import '../models/document.dart';
 import '../models/doc_mode.dart';
-
-/// 纯文本 Delta 转换
-String deltaToPlain(Delta delta) {
-  final buffer = StringBuffer();
-  for (final op in delta.toJson()) {
-    if (op is Map<String, dynamic>) {
-      final insert = op['insert'];
-      if (insert is String) buffer.write(insert);
-    }
-  }
-  return buffer.toString();
-}
-
-Delta deltaFromJsonString(String json) {
-  final ops = jsonDecode(json);
-  final list = ops is List ? ops : (ops as Map<String, dynamic>)['ops'] as List<dynamic>? ?? [];
-  return Delta.fromJson(list);
-}
+import 'delta_utils.dart';
 
 /// 字数统计
 class WordCounter {
