@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,7 +7,14 @@ import 'providers/preferences_provider.dart';
 import 'providers/draft_list_provider.dart';
 import 'pages/splash_page.dart';
 
+// WebView Web 平台注册（仅 Web 生效，其他平台 no-op）
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_web/webview_flutter_web.dart';
+
 void main() {
+  if (kIsWeb) {
+    WebViewPlatform.instance = WebWebViewPlatform();
+  }
   runApp(const WriteYouLoveApp());
 }
 
