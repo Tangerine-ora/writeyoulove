@@ -38,15 +38,30 @@
     border-top: 1px dashed var(--wy-warm-brown);
     margin: 16px 0;
     position: relative;
+    user-select: none;
+    pointer-events: none;
   }
 
   /* ===== 交互组件 ===== */
+  /* 展开：标题可点，展开内容默认隐藏 */
   .wy-expand { cursor: pointer; border-bottom: 1px dashed var(--wy-warm-brown); }
   .wy-expand .wy-hidden { display: none; }
   .wy-expand.open .wy-hidden { display: inline; }
+  .wy-expand::after { content: " ▾"; color: var(--wy-warm-brown); font-size: 12px; }
+  .wy-expand.open::after { content: " ▴"; }
 
-  .wy-shatter { cursor: pointer; transition: opacity .6s, letter-spacing .6s; display: inline; }
-  .wy-shatter.shattered { opacity: 0; letter-spacing: 20px; }
+  /* 碎裂：不滑动，只在原位留一个可点击的印记，点击后原位显示隐藏内容 */
+  .wy-shatter {
+    cursor: pointer;
+    display: inline-block;
+    border: 1px dashed var(--wy-warm-brown);
+    border-radius: 6px;
+    background: rgba(139, 90, 43, 0.06);
+    color: var(--wy-warm-brown);
+    font-size: .92em;
+  }
+  .wy-shatter::after { content: " ✦"; font-size: 11px; }
+  .wy-shatter.shattered { display: none; }
   .wy-shatter + .wy-after-shatter { display: none; }
   .wy-shatter.shattered + .wy-after-shatter { display: inline; }
 
@@ -72,10 +87,164 @@
     outline: 2px dashed var(--wy-warm-brown);
     outline-offset: 2px;
   }
+
+  /* ===== 可编辑区域高亮（蓝色虚线框）===== */
+  #wy-editor-root {
+    outline: 2px dashed #42A5F5;
+    outline-offset: 6px;
+    margin: 10px;
+    border-radius: 4px;
+  }
+  page-setting {
+    outline: 1px dashed #90CAF9;
+    outline-offset: -1px;
+  }
+  /* 编辑态把"展开/碎裂"的隐藏部分也显示出来，否则那部分文字既看不见也改不了 */
+  .wy-expand .wy-hidden,
+  .wy-hidden-block,
+  .wy-shatter + .wy-after-shatter {
+    display: inline !important;
+    background: rgba(66,165,245,0.12);
+    outline: 1px dashed #42A5F5;
+    border-radius: 3px;
+  }
+  /* 竖版展开：展开内容另起一行 */
+  .wy-expand[data-mode="vertical"] .wy-hidden {
+    display: block !important;
+    margin-top: 4px;
+  }
+  /* 竖版展开（新结构）：展开内容挂在段落末尾，后面文字不被挤走 */
+  .wy-hidden-block {
+    display: block !important;
+    margin-top: 4px;
+  }
+  /* 内容为空时：撑出可点击区域 + 半透明占位提示，一打字就消失 */
+  .wy-expand .wy-hidden.wy-empty,
+  .wy-hidden-block.wy-empty,
+  .wy-shatter + .wy-after-shatter.wy-empty {
+    display: inline-block !important;
+    min-width: 8em;
+    min-height: 1.4em;
+    vertical-align: middle;
+  }
+  .wy-expand .wy-hidden.wy-empty::after,
+  .wy-hidden-block.wy-empty::after {
+    content: "点此输入展开内容";
+    color: rgba(66, 165, 245, 0.45);
+    font-size: 12px;
+  }
+  .wy-shatter + .wy-after-shatter.wy-empty::after {
+    content: "点此输入点击后内容";
+    color: rgba(66, 165, 245, 0.45);
+    font-size: 12px;
+  }
+  /* 用伪元素做标签，不会写进保存的内容里 */
+  .wy-expand .wy-hidden::before {
+    content: "〔展开内容〕";
+    color: #42A5F5;
+    font-size: 12px;
+  }
+  .wy-shatter + .wy-after-shatter::before {
+    content: "〔点击后内容〕";
+    color: #42A5F5;
+    font-size: 12px;
+  }
+  /* 编辑态提示：点标记可直接跳进内容编辑 */
+  .wy-expand::after { content: " ▾ 点这里编辑展开内容"; color: #42A5F5; font-size: 11px; }
+  .wy-shatter::after { content: " ✦ 点这里编辑内容"; color: #42A5F5; font-size: 11px; }
+
+  /* ===== 内嵌颜色面板（不依赖 Flutter 弹窗，避免平台视图卡死）===== */
+  #wy-color-panel {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.35);
+    z-index: 9999;
+  }
+  #wy-color-panel.show { display: flex; }
+  .wy-cp-card {
+    width: min(420px, 88vw);
+    background: #FDF8F0;
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+    color: #3E2723;
+  }
+  .wy-cp-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+  .wy-cp-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .wy-cp-swatch {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+  }
+  .wy-cp-swatch:hover { outline: 2px solid #8B5A2B; outline-offset: 1px; }
+  .wy-cp-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .wy-cp-actions button {
+    border: none;
+    padding: 7px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    background: #8B5A2B;
+    color: #fff;
+    font-size: 13px;
+  }
+  .wy-cp-actions button.ghost { background: transparent; color: #8B5A2B; border: 1px solid #8B5A2B; }
+  .wy-cp-custom { font-size: 12px; color: #795548; display: flex; align-items: center; gap: 6px; margin-left: auto; }
+
+  /* 字体面板 */
+  #wy-font-panel {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.35);
+    z-index: 9999;
+  }
+  #wy-font-panel.show { display: flex; }
+  .wy-font-list { display: flex; flex-direction: column; gap: 6px; }
+  .wy-font-list button {
+    text-align: left;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(139, 90, 43, 0.25);
+    background: #fff;
+    color: #3E2723;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .wy-font-list button:hover { background: #F2E9DA; }
 </style>
 </head>
 <body>
 <div id="wy-editor-root" contenteditable="true"></div>
+
+<!-- 颜色面板：放在编辑区外面，不会被保存进正文 -->
+<div id="wy-color-panel">
+  <div class="wy-cp-card">
+    <div class="wy-cp-title" id="wy-cp-title">选择颜色</div>
+    <div class="wy-cp-swatches" id="wy-cp-swatches"></div>
+    <div class="wy-cp-actions">
+      <button class="ghost" id="wy-cp-cancel">取消</button>
+      <label class="wy-cp-custom">自定义 <input type="color" id="wy-cp-custom" value="#FDF8F0"/></label>
+    </div>
+  </div>
+</div>
+
+<!-- 字体面板 -->
+<div id="wy-font-panel">
+  <div class="wy-cp-card">
+    <div class="wy-cp-title">选择字体</div>
+    <div class="wy-font-list" id="wy-font-list"></div>
+    <div class="wy-cp-actions">
+      <button class="ghost" id="wy-font-cancel">取消</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (function() {
@@ -84,13 +253,308 @@
   // ===== 对外暴露 API（Flutter 通过 runJavaScript 调用）=====
   window.__WY_LOAD_CONTENT__ = function(html) {
     root.innerHTML = html || '';
+    // 清掉历史遗留的运行时类，否则一打开就是"已碎裂/已展开"的隐藏态
+    root.querySelectorAll('.shattered').forEach(function(el) {
+      el.classList.remove('shattered');
+    });
+    root.querySelectorAll('.open').forEach(function(el) {
+      el.classList.remove('open');
+    });
+    // 外部存入的排版 HTML 里，正文通常排在 <page-setting> 之后（预览按兄弟节点切页）。
+    // 编辑态要把这些正文收进对应页内，否则会显示在整页空白块下面看不见。
+    _normalizePages();
+    // 补回被误删的隐藏内容容器，避免组件点不动
+    _normalizeComponents(root);
     // 初始化交互组件
     _bindInteractions();
   };
 
   window.__WY_GET_CONTENT__ = function() {
-    return root.innerHTML;
+    // 直接保存编辑态结构（正文在 page-setting 内部），不再摊平，
+    // 摊平过程既容易改变顺序也容易丢节点
+    return _cleanHtml(root);
   };
+
+  function _normalizePages() {
+    // 先修正历史文档里嵌套的页标记，再归集正文
+    _promoteNestedBreaks(root);
+    _unwrapNestedSettings(root);
+    // 分页线不允许光标进入：否则在分页线上回车会不断产生新块，看起来像"无限翻页"
+    root.querySelectorAll('page-break').forEach(function(el) {
+      el.setAttribute('contenteditable', 'false');
+      el.setAttribute('tabindex', '-1');
+    });
+    let currentPage = null;
+    Array.from(root.childNodes).forEach(function(node) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'page-setting') { currentPage = node; return; }
+        if (tag === 'page-break') { currentPage = null; return; }
+      }
+      if (currentPage && node.parentNode === root) {
+        currentPage.appendChild(node);
+      }
+    });
+  }
+
+  // 把嵌套的 page-setting 拆开，只保留内容
+  function _unwrapNestedSettings(container) {
+    let nested = _firstNestedSetting(container);
+    while (nested) {
+      const frag = document.createDocumentFragment();
+      while (nested.firstChild) frag.appendChild(nested.firstChild);
+      nested.parentNode.replaceChild(frag, nested);
+      nested = _firstNestedSetting(container);
+    }
+  }
+  function _firstNestedSetting(container) {
+    const all = container.querySelectorAll('page-setting');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].parentNode !== container) return all[i];
+    }
+    return null;
+  }
+  function _firstNestedBreak(container) {
+    const all = container.querySelectorAll('page-break');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].parentNode !== container) return all[i];
+    }
+    return null;
+  }
+
+  // 把正文中内嵌的 page-break 提升为顶层分页（拆分祖先块，不丢内容）
+  function _promoteNestedBreaks(container) {
+    let pb = _firstNestedBreak(container);
+    while (pb) {
+      let current = pb;
+      while (current.parentNode && current.parentNode !== container) {
+        const parent = current.parentNode;
+        const clone = parent.cloneNode(false);
+        let n = current;
+        while (n) {
+          const next = n.nextSibling;
+          clone.appendChild(n);
+          n = next;
+        }
+        parent.parentNode.insertBefore(clone, parent.nextSibling);
+        current = clone;
+      }
+      // 页边界本身已能分页，去掉内部标记（先放出被它包住的子节点）
+      const inner = current.querySelector ? current.querySelector('page-break') : null;
+      if (inner) {
+        while (inner.firstChild) inner.parentNode.insertBefore(inner.firstChild, inner);
+        inner.remove();
+      }
+      // 顶层不是 page-setting 时，补一个顶层分页标记
+      if (!current.tagName || current.tagName.toLowerCase() !== 'page-setting') {
+        const topPb = document.createElement('page-break');
+        current.parentNode.insertBefore(topPb, current);
+      }
+      pb = _firstNestedBreak(container);
+    }
+  }
+
+  // 记住最后一次非折叠选区：点 Flutter 工具栏会让 iframe 失焦，选区丢失后组件就插不进去
+  let _savedRange = null;
+  document.addEventListener('selectionchange', function() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      const r = sel.getRangeAt(0);
+      if (!r.collapsed) _savedRange = r.cloneRange();
+    }
+  });
+
+  function _currentRange() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      const r = sel.getRangeAt(0);
+      if (!r.collapsed) return r;
+      // 光标停在某处时，优先用之前记下的选区，否则就地插入
+      return _savedRange || r;
+    }
+    return _savedRange;
+  }
+
+  // 兜底：选区不可用或跨了多个节点时，直接追加到最后一页，保证按钮一定有反应
+  function _appendToLastPage(buildNodes) {
+    let pages = root.querySelectorAll('page-setting');
+    if (pages.length === 0) {
+      // 文档还没有页时自动建一页，绝不静默失败
+      const ps = document.createElement('page-setting');
+      ps.setAttribute('bg', '#FDF8F0');
+      root.appendChild(ps);
+      pages = [ps];
+    }
+    const p = document.createElement('p');
+    const nodes = buildNodes('');
+    nodes.forEach(function(n) { p.appendChild(n); });
+    pages[pages.length - 1].appendChild(p);
+    return nodes;
+  }
+
+  // 旧版本写进正文的占位文字，清掉改用 CSS 占位（打字后自动消失）
+  const OLD_PLACEHOLDERS = ['点击展开后的内容写这里…', '碎裂后显示的内容…'];
+
+  let _expandSeq = 0;
+  function _nextExpandId() {
+    return 'e' + (++_expandSeq) + '_' + Date.now().toString(36).slice(-4);
+  }
+
+  // 保证页里有一个可放光标的段落（空页自动补一个空段落）
+  function _ensurePageParagraph(page) {
+    const first = page.firstElementChild;
+    if (first) return first;
+    const p = document.createElement('p');
+    p.appendChild(document.createElement('br'));
+    page.appendChild(p);
+    return p;
+  }
+
+  // 找最近的块级容器（段落等），找不到就返回 null
+  function _closestBlockOf(node, stopAt) {
+    const boundary = stopAt || root;
+    let n = node;
+    while (n && n !== boundary) {
+      const tag = n.tagName ? n.tagName.toLowerCase() : '';
+      if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'div'].includes(tag)) return n;
+      n = n.parentNode;
+    }
+    return null;
+  }
+
+  // 保证每个组件的隐藏内容容器存在（蓝框被删掉后自动补回）
+  function _normalizeComponents(container) {
+    // 清掉标记文字开头多余的空格（旧文档也会被修正）
+    container.querySelectorAll('.wy-expand, .wy-shatter').forEach(function(el) {
+      const first = el.firstChild;
+      if (first && first.nodeType === Node.TEXT_NODE && /^\s/.test(first.nodeValue || '')) {
+        first.nodeValue = (first.nodeValue || '').replace(/^\s+/, '');
+      }
+    });
+    container.querySelectorAll('.wy-expand').forEach(function(el) {
+      let h = el.querySelector('.wy-hidden');
+      if (h) {
+        if (OLD_PLACEHOLDERS.indexOf((h.textContent || '').trim()) >= 0) h.textContent = '';
+      }
+      // 竖版展开：隐藏内容应挂在段落末尾（旧结构在里面，会在中间撑开把后文挤走）
+      if (el.getAttribute('data-mode') === 'vertical') {
+        if (h) {
+          if (!el.getAttribute('data-expand-id')) {
+            const id = _nextExpandId();
+            el.setAttribute('data-expand-id', id);
+            h.classList.add('wy-hidden-block');
+            h.setAttribute('data-expand-id', id);
+            (_closestBlockOf(el, container) || el.parentNode).appendChild(h);
+          }
+        } else {
+          const id = el.getAttribute('data-expand-id');
+          if (id && !container.querySelector('.wy-hidden[data-expand-id="' + id + '"]')) {
+            const nh = document.createElement('span');
+            nh.className = 'wy-hidden wy-hidden-block';
+            nh.setAttribute('data-expand-id', id);
+            (_closestBlockOf(el, container) || el.parentNode).appendChild(nh);
+          }
+        }
+        return;
+      }
+      // 横版：隐藏内容留在标记内部（同一行）
+      if (!h) {
+        h = document.createElement('span');
+        h.className = 'wy-hidden';
+        el.appendChild(h);
+      }
+    });
+    container.querySelectorAll('.wy-shatter').forEach(function(el) {
+      let next = el.nextElementSibling;
+      if (!next || !next.classList.contains('wy-after-shatter')) {
+        next = document.createElement('span');
+        next.className = 'wy-after-shatter';
+        el.parentNode.insertBefore(next, el.nextSibling);
+      }
+      if (OLD_PLACEHOLDERS.indexOf((next.textContent || '').trim()) >= 0) next.textContent = '';
+    });
+  }
+
+  // 判断隐藏内容是否为空，空时加 wy-empty 类（撑出可点击区域 + 显示半透明占位）
+  function _refreshEmptyState(container) {
+    (container || root).querySelectorAll('.wy-hidden, .wy-after-shatter').forEach(function(el) {
+      const txt = (el.textContent || '').replace(/\u200B/g, '').trim();
+      const hasMedia = !!el.querySelector('img, video, iframe');
+      el.classList.toggle('wy-empty', txt.length === 0 && !hasMedia);
+    });
+  }
+
+  // 在当前选区所在的同一个文本节点内插入组件，返回插入的节点数组（失败返回 null）。
+  // 只切分文本、不调用 deleteContents，保证同一段里可以放多个组件且互不破坏。
+  function _splitAndInsert(buildNodes) {
+    const range = _currentRange();
+    if (!range) return _appendToLastPage(buildNodes);
+    if (range.collapsed) {
+      // 没有选中文字：就地在光标处插入
+      const nodes = buildNodes('');
+      const holder = document.createDocumentFragment();
+      nodes.forEach(function(n) { holder.appendChild(n); });
+      try {
+        range.insertNode(holder);
+      } catch (e) {
+        return _appendToLastPage(buildNodes);
+      }
+      _savedRange = null;
+      return nodes;
+    }
+    // 用 extractContents 取走选中内容：选区前后的文字都留在原位，不会被搬动
+    let selected;
+    try {
+      selected = range.extractContents();
+    } catch (e) {
+      return _appendToLastPage(buildNodes);
+    }
+    const text = selected.textContent || '';
+    const nodes = buildNodes(text);
+    const holder = document.createDocumentFragment();
+    nodes.forEach(function(n) { holder.appendChild(n); });
+    try {
+      range.insertNode(holder);
+    } catch (e) {
+      return _appendToLastPage(buildNodes);
+    }
+    _savedRange = null;
+    return nodes;
+  }
+
+  // 插入组件后把光标放到可编辑的那部分，用户可以直接接着打字
+  function _focusEnd(el) {
+    if (!el) return;
+    window.focus();
+    root.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function _cleanHtml(container) {
+    const clone = container.cloneNode(true);
+    // 清掉运行时状态类，避免保存后预览一打开就是隐藏/展开态
+    clone.querySelectorAll('.shattered').forEach(function(el) {
+      el.classList.remove('shattered');
+    });
+    clone.querySelectorAll('.open').forEach(function(el) {
+      el.classList.remove('open');
+    });
+    clone.querySelectorAll('.wy-empty').forEach(function(el) {
+      el.classList.remove('wy-empty');
+    });
+    // 编辑态提示用的 title 不能写进正文
+    clone.querySelectorAll('[title]').forEach(function(el) {
+      el.removeAttribute('title');
+    });
+    // 自愈：隐藏内容容器被误删时补回，保证保存后的标记仍然可点
+    _normalizeComponents(clone);
+    return clone.innerHTML;
+  }
 
   window.__WY_TOOLBAR_ACTION__ = function(action, extra) {
     const handlers = {
@@ -100,8 +564,8 @@
         const ps = document.createElement('page-setting');
         ps.setAttribute('bg', '#FDF8F0');
         root.appendChild(ps);
-        ps.contentEditable = 'true';
-        ps.focus();
+        // 光标必须落在段落里：直接落在 page-setting 上时按回车会把页元素拆成新页
+        _focusEnd(_ensurePageParagraph(ps));
       },
       'duplicate-page': () => {
         // 找最后一个 page-setting，把它后面的内容复制一份
@@ -133,86 +597,345 @@
         document._wyTextBgTarget = true;
       },
       'comp-expand': () => {
-        const sel = window.getSelection();
-        if (!sel.rangeCount) return;
-        const range = sel.getRangeAt(0);
-        const span = document.createElement('span');
-        span.className = 'wy-expand';
-        const hidden = document.createElement('span');
-        hidden.className = 'wy-hidden';
-        hidden.textContent = '点击展开后的内容写这里…';
-        span.appendChild(document.createTextNode('▼ 点击展开'));
-        span.appendChild(hidden);
-        range.surroundContents(span);
-        _bindInteractions();
+        // extra='vertical' 为竖版展开（展开内容另起一行），否则横版
+        const mode = extra === 'vertical' ? 'vertical' : 'horizontal';
+        let hiddenEl = null;
+        const nodes = _splitAndInsert(function(mid) {
+          const span = document.createElement('span');
+          span.className = 'wy-expand';
+          span.setAttribute('data-mode', mode);
+          // 去掉选区首尾空白，避免组件前面凭空多出一个空格
+          span.textContent = (mid || '').trim() || '▼ 点击展开';
+          if (mode === 'vertical') {
+            // 竖版：隐藏内容不放标记里，稍后挂到段落末尾，避免把后面的文字挤到下一行
+            const id = _nextExpandId();
+            span.setAttribute('data-expand-id', id);
+            const hidden = document.createElement('span');
+            hidden.className = 'wy-hidden wy-hidden-block';
+            hidden.setAttribute('data-expand-id', id);
+            hiddenEl = hidden;
+          } else {
+            const hidden = document.createElement('span');
+            hidden.className = 'wy-hidden';
+            // 不放占位文字：由 CSS 显示半透明提示，打字后自动消失
+            span.appendChild(hidden);
+            hiddenEl = hidden;
+          }
+          return [span];
+        });
+        if (nodes && hiddenEl) {
+          if (mode === 'vertical') {
+            const block = _closestBlockOf(nodes[0]) || nodes[0].parentNode;
+            block.appendChild(hiddenEl);
+          }
+          _bindInteractions();
+          _focusEnd(hiddenEl);
+        }
       },
       'comp-shatter': () => {
-        const sel = window.getSelection();
-        if (!sel.rangeCount) return;
-        const range = sel.getRangeAt(0);
-        const span = document.createElement('span');
-        span.className = 'wy-shatter';
-        span.textContent = range.toString() || '点击碎裂';
-        const after = document.createElement('span');
-        after.className = 'wy-after-shatter';
-        after.textContent = '碎裂后显示的内容…';
-        range.deleteContents();
-        range.insertNode(span);
-        span.parentNode.insertBefore(after, span.nextSibling);
+        let afterEl = null;
+        const nodes = _splitAndInsert(function(mid) {
+          const span = document.createElement('span');
+          span.className = 'wy-shatter';
+          // 去掉选区首尾空白，避免标记前面出现空白
+          span.textContent = (mid || '').trim() || '点击碎裂';
+          const after = document.createElement('span');
+          after.className = 'wy-after-shatter';
+          // 同上：占位由 CSS 提供，不写进正文
+          afterEl = after;
+          return [span, after];
+        });
         _bindInteractions();
+        if (nodes) _focusEnd(afterEl);
       },
       'comp-pagebreak': () => {
-        const pb = document.createElement('page-break');
-        const sel = window.getSelection();
-        if (sel.rangeCount) {
-          sel.getRangeAt(0).insertNode(pb);
-        } else {
-          root.appendChild(pb);
+        // 从光标所在位置真正分页：光标所在块之后的正文挪到新的一页
+        let pages = root.querySelectorAll('page-setting');
+        if (pages.length === 0) {
+          const ps = document.createElement('page-setting');
+          ps.setAttribute('bg', '#FDF8F0');
+          root.appendChild(ps);
+          pages = [ps];
         }
+        const range = _currentRange();
+        let page = null;
+        if (range && range.startContainer) {
+          let n = range.startContainer;
+          if (n.nodeType === Node.TEXT_NODE) n = n.parentNode;
+          page = (n && n.closest) ? n.closest('page-setting') : null;
+        }
+        if (!page) page = pages[pages.length - 1];
+
+        const pb = document.createElement('page-break');
+        const newPage = document.createElement('page-setting');
+        newPage.setAttribute('bg', page.getAttribute('bg') || '#FDF8F0');
+        page.parentNode.insertBefore(pb, page.nextSibling);
+        page.parentNode.insertBefore(newPage, pb.nextSibling);
+
+        // 把光标所在块之后的兄弟节点挪进新页
+        if (range && range.startContainer && page.contains(range.startContainer)) {
+          let block = range.startContainer;
+          if (block.nodeType === Node.TEXT_NODE) block = block.parentNode;
+          while (block && block.parentNode !== page) block = block.parentNode;
+          if (block) {
+            let node = block.nextSibling;
+            while (node) {
+              const next = node.nextSibling;
+              newPage.appendChild(node);
+              node = next;
+            }
+          }
+        }
+        _bindInteractions();
+        _focusEnd(_ensurePageParagraph(newPage));
       },
     };
     if (handlers[action]) handlers[action]();
   };
 
-  // Flutter 侧选完颜色后调用
-  window.__WY_APPLY_BG__ = function(color) {
-    const pages = root.querySelectorAll('page-setting');
-    if (pages.length === 0) return;
-    const last = pages[pages.length - 1];
-    last.setAttribute('bg', color);
-    last.style.backgroundColor = color;
+  // ===== 内嵌颜色面板 =====
+  const cpPanel = document.getElementById('wy-color-panel');
+  const cpTitle = document.getElementById('wy-cp-title');
+  const cpSwatches = document.getElementById('wy-cp-swatches');
+  const cpCustom = document.getElementById('wy-cp-custom');
+  const COLOR_PRESETS = ['#FDF8F0', '#F2E9DA', '#E8DCC8', '#D7C4A8', '#8B5A2B', '#C89B5B',
+                         '#FFFFFF', '#F8E8E8', '#E8F0E8', '#E8ECF0', '#F0E8F0', '#2D2D2D'];
+  let _cpMode = 'bg';
+  let _cpRange = null;
+
+  // Flutter 工具栏调用：mode = 'bg' 页面背景 / 'text-bg' 文字衬底
+  window.__WY_OPEN_COLOR_PANEL__ = function(mode) {
+    _cpMode = mode === 'text-bg' ? 'text-bg' : (mode === 'color' ? 'color' : 'bg');
+    // 克隆一份，防止点面板时实时选区被清空
+    const r = _currentRange();
+    _cpRange = r ? r.cloneRange() : null;
+    cpTitle.textContent = _cpMode === 'bg'
+      ? '设置当前页背景色'
+      : (_cpMode === 'color' ? '设置文字颜色' : '设置选中文字衬底色');
+    cpSwatches.innerHTML = '';
+    COLOR_PRESETS.forEach(function(c) {
+      const b = document.createElement('div');
+      b.className = 'wy-cp-swatch';
+      b.style.backgroundColor = c;
+      b.title = c;
+      b.addEventListener('click', function() { _applyPickedColor(c); });
+      cpSwatches.appendChild(b);
+    });
+    cpPanel.classList.add('show');
   };
 
-  window.__WY_APPLY_TEXT_BG__ = function(color) {
-    const sel = window.getSelection();
-    if (!sel.rangeCount) return;
-    const range = sel.getRangeAt(0);
-    if (range.collapsed) return;
+  document.getElementById('wy-cp-cancel').addEventListener('click', function() {
+    cpPanel.classList.remove('show');
+    _cpRange = null;
+    root.focus();
+  });
+  cpCustom.addEventListener('change', function() { _applyPickedColor(cpCustom.value); });
+
+  function _applyPickedColor(color) {
+    cpPanel.classList.remove('show');
+    if (_cpMode === 'bg') {
+      _applyBg(color, _cpRange);
+    } else if (_cpMode === 'color') {
+      _applyTextStyle({ color: color }, _cpRange);
+    } else {
+      _applyTextBg(color, _cpRange);
+    }
+    _cpRange = null;
+    root.focus();
+  }
+
+  // 给选区（或光标所在的隐藏内容框/整段）应用字体、颜色等行内样式
+  function _applyTextStyle(styles, range) {
+    let target = null;
+    const source = range || _currentRange();
+    if (source && !source.collapsed) {
+      target = source.cloneRange ? source.cloneRange() : source;
+    } else {
+      let node = source ? source.startContainer : null;
+      if (node && node.nodeType === Node.TEXT_NODE) node = node.parentNode;
+      const box = (node && node.closest) ? node.closest('.wy-hidden, .wy-after-shatter') : null;
+      const block = box || _closestBlock(source);
+      if (!block) return;
+      target = document.createRange();
+      target.selectNodeContents(block);
+    }
+    const span = document.createElement('span');
+    Object.keys(styles).forEach(function(k) { span.style[k] = styles[k]; });
+    try {
+      span.appendChild(target.extractContents());
+      target.insertNode(span);
+    } catch (e) {
+      return;
+    }
+    _focusEnd(span);
+  }
+
+  // ===== 字体面板 =====
+  const fontPanel = document.getElementById('wy-font-panel');
+  const fontList = document.getElementById('wy-font-list');
+  const FONT_OPTIONS = [
+    { name: '默认（宋体）', value: 'inherit' },
+    { name: '黑体', value: '"Microsoft YaHei", "PingFang SC", sans-serif' },
+    { name: '楷体', value: '"KaiTi", "楷体", serif' },
+    { name: '仿宋', value: '"FangSong", "仿宋", serif' },
+    { name: '宋体', value: '"SimSun", "Songti SC", serif' },
+    { name: '无衬线', value: 'sans-serif' },
+    { name: '衬线', value: 'serif' },
+  ];
+
+  window.__WY_OPEN_FONT_PANEL__ = function() {
+    fontList.innerHTML = '';
+    FONT_OPTIONS.forEach(function(f) {
+      const b = document.createElement('button');
+      b.textContent = f.name;
+      if (f.value !== 'inherit') b.style.fontFamily = f.value;
+      b.addEventListener('click', function() {
+        fontPanel.classList.remove('show');
+        _applyTextStyle({ fontFamily: f.value }, _currentRange());
+        root.focus();
+      });
+      fontList.appendChild(b);
+    });
+    fontPanel.classList.add('show');
+  };
+
+  document.getElementById('wy-font-cancel').addEventListener('click', function() {
+    fontPanel.classList.remove('show');
+    root.focus();
+  });
+
+  function _applyBg(color, range) {
+    let page = null;
+    if (range && range.startContainer) {
+      let n = range.startContainer;
+      if (n.nodeType === Node.TEXT_NODE) n = n.parentNode;
+      page = n.closest ? n.closest('page-setting') : null;
+    }
+    if (!page) {
+      const pages = root.querySelectorAll('page-setting');
+      page = pages.length ? pages[pages.length - 1] : null;
+    }
+    if (!page) return;
+    page.setAttribute('bg', color);
+    page.style.backgroundColor = color;
+  }
+
+  function _applyTextBg(color, range) {
+    // 没有选中文字时，把整段文字都加上底色，而不是什么都不做
+    let target = range;
+    if (!target || target.collapsed) {
+      const para = _closestBlock(target);
+      if (!para) return;
+      target = document.createRange();
+      target.selectNodeContents(para);
+    }
     const span = document.createElement('span');
     span.className = 'wy-text-bg';
-    span.style.background = color;
-    try {
-      range.surroundContents(span);
-    } catch(e) {
-      // 跨节点选区时退化：只包住起始节点
-      span.textContent = range.toString();
-      range.deleteContents();
-      range.insertNode(span);
+    span.style.backgroundColor = color;
+    if (target.startContainer === target.endContainer && target.startContainer.nodeType === Node.TEXT_NODE) {
+      const t = target.startContainer;
+      const text = t.nodeValue || '';
+      const mid = text.slice(target.startOffset, target.endOffset);
+      if (mid) {
+        const tail = document.createTextNode(text.slice(target.endOffset));
+        t.nodeValue = text.slice(0, target.startOffset);
+        t.parentNode.insertBefore(tail, t.nextSibling);
+        span.textContent = mid;
+        t.parentNode.insertBefore(span, tail);
+        return;
+      }
     }
-  };
+    try {
+      target.surroundContents(span);
+    } catch(e) {
+      // 跨了多个节点时整段重包会把已有组件打散，这里只做安全兜底：整段底色
+      const para = _closestBlock(target);
+      if (para) para.style.backgroundColor = color;
+    }
+  }
 
+  // 兼容旧调用
+  window.__WY_APPLY_BG__ = function(color) { _applyBg(color, _currentRange()); };
+  window.__WY_APPLY_TEXT_BG__ = function(color) { _applyTextBg(color, _currentRange()); };
+
+  // 取光标（或指定 range）所在的块级容器
+  function _closestBlock(range) {
+    let source = range;
+    if (!source) {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return null;
+      source = sel.getRangeAt(0);
+    }
+    let node = source.startContainer;
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentNode;
+    while (node && node !== root) {
+      const tag = node.tagName ? node.tagName.toLowerCase() : '';
+      if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'div'].includes(tag)) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  let _interactionsBound = false;
   function _bindInteractions() {
-    // expand 点击展开
-    root.querySelectorAll('.wy-expand').forEach(el => {
-      el.addEventListener('click', function() { this.classList.toggle('open'); });
-    });
-    // shatter 点击碎裂
-    root.querySelectorAll('.wy-shatter').forEach(el => {
-      el.addEventListener('click', function() { this.classList.add('shattered'); });
-    });
     // pagebreak 锚点（预览模式才跳转，编辑模式只标记）
-    root.querySelectorAll('.wy-pagebreak').forEach(el => {
-      el.addEventListener('click', function(e) { e.stopPropagation(); });
+    root.querySelectorAll('.wy-pagebreak').forEach(function(el) {
+      el.onclick = function(e) { e.stopPropagation(); };
+    });
+    _refreshEmptyState(root);
+    if (_interactionsBound) return;
+    _interactionsBound = true;
+    // 打字/删除后实时刷新占位状态
+    root.addEventListener('input', function() { _refreshEmptyState(root); });
+    // 光标直接落在 page-setting 上时按回车，浏览器会把页元素拆开 → 不断产生新页。
+    // 这里拦截并转到页内的段落里。
+    root.addEventListener('keydown', function(e) {
+      if (e.key !== 'Enter') return;
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      const node = sel.getRangeAt(0).startContainer;
+      const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode;
+      if (el && el.tagName && el.tagName.toLowerCase() === 'page-setting') {
+        e.preventDefault();
+        _focusEnd(_ensurePageParagraph(el));
+      }
+    });
+    // 委派点击：编辑态不播放展开/碎裂动画，而是把光标直接送进"展开内容/点击后内容"，
+    // 让用户能立刻接着编辑。容器被误删时也会自动补回。
+    root.addEventListener('click', function(e) {
+      const target = e.target;
+      if (!target || !target.closest) return;
+      const expand = target.closest('.wy-expand');
+      if (expand && !target.closest('.wy-hidden')) {
+        let hidden = expand.querySelector('.wy-hidden');
+        const extId = expand.getAttribute('data-expand-id');
+        if (!hidden && extId) {
+          hidden = root.querySelector('.wy-hidden[data-expand-id="' + extId + '"]');
+          if (!hidden) {
+            hidden = document.createElement('span');
+            hidden.className = 'wy-hidden wy-hidden-block';
+            hidden.setAttribute('data-expand-id', extId);
+            (_closestBlockOf(expand) || expand.parentNode).appendChild(hidden);
+          }
+        }
+        if (!hidden) {
+          hidden = document.createElement('span');
+          hidden.className = 'wy-hidden';
+          expand.appendChild(hidden);
+        }
+        _focusEnd(hidden);
+        return;
+      }
+      const shatter = target.closest('.wy-shatter');
+      if (shatter) {
+        let after = shatter.nextElementSibling;
+        if (!after || !after.classList.contains('wy-after-shatter')) {
+          after = document.createElement('span');
+          after.className = 'wy-after-shatter';
+          shatter.parentNode.insertBefore(after, shatter.nextSibling);
+        }
+        _focusEnd(after);
+      }
     });
   }
 })();

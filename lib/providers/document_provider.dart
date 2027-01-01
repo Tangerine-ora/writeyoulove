@@ -51,6 +51,24 @@ class DocumentProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// 显式写入排版内容 —— 不受当前 docMode 影响
+  Future<void> setLayoutContent(String content) async {
+    if (_current == null) return;
+    _current!.layoutContent = content;
+    _current!.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    await DocumentRepository.instance.save(_current!);
+    notifyListeners();
+  }
+
+  /// 显式写入纯文本内容 —— 不受当前 docMode 影响
+  Future<void> setRawTextContent(String content) async {
+    if (_current == null) return;
+    _current!.rawTextContent = content;
+    _current!.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    await DocumentRepository.instance.save(_current!);
+    notifyListeners();
+  }
+
   Future<void> publish({bool publish = true}) async {
     if (_current == null) return;
     _current!.isPublished = publish;

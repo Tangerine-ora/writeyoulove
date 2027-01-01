@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:provider/provider.dart';
 
 import '../models/document.dart';
 import '../providers/preferences_provider.dart';
-import 'package:provider/provider.dart';
+import 'webview_platform.dart';
 
 /// 排版独立只读预览页 —— 禁止键盘和点击翻页，仅底部按钮
 class PreviewPage extends StatefulWidget {
@@ -17,27 +17,28 @@ class PreviewPage extends StatefulWidget {
 }
 
 class _PreviewPageState extends State<PreviewPage> {
-  late final WebViewController _controller;
+  late final WebViewPlatform _platform;
   int _currentPage = 0;
   int _totalPages = 1;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFFDF8F0))
-      ..loadFlutterAsset('assets/web/preview.html')
-      ..setNavigationDelegate(
-        NavigationDelegate(onPageFinished: (_) => _injectContent()),
-      );
+    _platform = WebViewPlatform(
+      onLoaded: () async {
+        await _injectContent();
+        if (mounted) setState(() => _initialized = true);
+      },
+    );
+    _platform.init('assets/web/preview.html');
   }
 
   Future<void> _injectContent() async {
-    await _controller.runJavaScript(
+    await _platform.runJavaScript(
       'window.__WY_PREVIEW_LOAD__(${jsonEncode(widget.doc.layoutContent)}, true);',
     );
-    final count = await _controller.runJavaScriptReturningResult('window.__WY_PAGE_COUNT__ || 1');
+    final count = await _platform.runJavaScriptReturningResult('window.__WY_PAGE_COUNT__ || 1');
     setState(() {
       _totalPages = int.tryParse(count?.toString() ?? '1') ?? 1;
     });
@@ -46,7 +47,7 @@ class _PreviewPageState extends State<PreviewPage> {
   Future<void> _goPage(int idx) async {
     if (idx < 0 || idx >= _totalPages) return;
     setState(() => _currentPage = idx);
-    await _controller.runJavaScript('window.__WY_GO_PAGE__($idx);');
+    await _platform.runJavaScript('window.__WY_GO_PAGE__($idx);');
   }
 
   @override
@@ -54,9 +55,11 @@ class _PreviewPageState extends State<PreviewPage> {
     final prefs = context.watch<PreferencesProvider>();
     return Scaffold(
       appBar: AppBar(title: Text('预览 · ${widget.doc.title}')),
-      body: Stack(
+      // 翻页栏放在 iframe 外面（而不是叠在上面）：
+      // WebView 是原生 DOM 元素，叠在上面的 Flutter 按钮容易被它挡住点不到
+      body: Column(
         children: [
-          WebViewWidget(controller: _controller),
+          Expanded(child: _platform.buildWebView()),
           if (!prefs.hidePageTurnButton) _buildPageTurnBar(),
         ],
       ),
@@ -64,15 +67,15 @@ class _PreviewPageState extends State<PreviewPage> {
   }
 
   Widget _buildPageTurnBar() {
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 20,
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFFFDF8F0),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.9),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(20),
             boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 8)],
           ),

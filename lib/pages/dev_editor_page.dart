@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../constants/app_constants.dart';
 import '../db/app_db.dart';
 import '../models/component_template.dart';
 import '../models/document.dart';
 import '../providers/document_provider.dart';
+import 'webview_platform.dart';
 
 /// 开发者模式 —— 左代码编辑区 + 右实时预览
 class DevEditorPage extends StatefulWidget {
@@ -20,7 +20,7 @@ class DevEditorPage extends StatefulWidget {
 
 class _DevEditorPageState extends State<DevEditorPage> {
   late final TextEditingController _codeCtrl;
-  late final WebViewController _previewCtrl;
+  late final WebViewPlatform _preview;
   final List<String> _undoStack = [];
   final List<String> _redoStack = [];
   bool _autoReload = true;
@@ -30,9 +30,13 @@ class _DevEditorPageState extends State<DevEditorPage> {
     super.initState();
     final doc = context.read<DocumentProvider>().current!;
     _codeCtrl = TextEditingController(text: doc.devContent);
-    _previewCtrl = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.white);
+    _preview = WebViewPlatform();
+    // 先初始化 WebView 容器（传一个占位路径，后续 loadRequest 会覆盖）
+    _preview.init('assets/web/preview.html');
+    // 加载初始代码
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _reloadPreview();
+    });
   }
 
   @override
@@ -90,7 +94,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
       children: [
         Expanded(child: _buildCodeEditor()),
         const VerticalDivider(width: 1, thickness: 1),
-        Expanded(child: WebViewWidget(controller: _previewCtrl)),
+        Expanded(child: _preview.buildWebView()),
       ],
     );
   }
@@ -100,7 +104,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
       children: [
         Expanded(child: _buildCodeEditor()),
         const Divider(height: 1, thickness: 1),
-        Expanded(child: WebViewWidget(controller: _previewCtrl)),
+        Expanded(child: _preview.buildWebView()),
       ],
     );
   }
@@ -137,7 +141,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
     final wrapped = html.startsWith('<!doctype') || html.startsWith('<html')
         ? html
         : '<!doctype html><html><head><meta charset="utf-8"/></head><body>$html</body></html>';
-    await _previewCtrl.loadRequest(
+    await _preview.loadRequest(
       Uri.dataFromString(wrapped, mimeType: 'text/html', encoding: Encoding.getByName('utf-8')),
     );
   }

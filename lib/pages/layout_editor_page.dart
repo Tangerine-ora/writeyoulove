@@ -2,17 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
-import '../models/document.dart';
 import '../models/doc_mode.dart';
+import '../models/document.dart';
 import '../providers/document_provider.dart';
 import '../providers/preferences_provider.dart';
 import '../services/export_service.dart';
 import '../services/word_counter.dart';
-import 'document_editor_router.dart';
-import 'mode_switch_dialog.dart';
 import 'preview_page.dart';
+import 'webview_platform.dart';
 
 /// 排版可视化模式 —— WebView 内嵌编辑器
 class LayoutEditorPage extends StatefulWidget {
@@ -23,7 +21,7 @@ class LayoutEditorPage extends StatefulWidget {
 }
 
 class _LayoutEditorPageState extends State<LayoutEditorPage> {
-  late final WebViewController _controller;
+  late final WebViewPlatform _platform;
   bool _showSourceView = false;
   final TextEditingController _sourceCtrl = TextEditingController();
   bool _initialized = false;
@@ -32,32 +30,31 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   void initState() {
     super.initState();
     final doc = context.read<DocumentProvider>().current!;
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFFDF8F0))
-      ..enableZoom(false)
-      ..setNavigationDelegate(
-        NavigationDelegate(onPageFinished: (_) async {
-          await _injectContent();
-          _initialized = true;
-        }),
-      )
-      ..loadFlutterAsset('assets/web/layout_editor.html');
+    _platform = WebViewPlatform(
+      onLoaded: () async {
+        await _injectContent();
+        if (mounted) setState(() => _initialized = true);
+      },
+    );
     _sourceCtrl.text = doc.layoutContent;
+    _platform.init('assets/web/layout_editor.html');
   }
 
   Future<void> _injectContent() async {
     final doc = context.read<DocumentProvider>().current!;
-    await _controller.runJavaScript(
+    await _platform.runJavaScript(
       'window.__WY_LOAD_CONTENT__(${jsonEncode(doc.layoutContent)});',
     );
   }
 
   Future<String?> _fetchContent() async {
-    final result = await _controller.runJavaScriptReturningResult(
+    return await _platform.runJavaScriptReturningResult(
       'window.__WY_GET_CONTENT__ ? window.__WY_GET_CONTENT__() : "";',
     );
-    return result?.toString();
+  }
+
+  Future<void> _runJs(String code) async {
+    await _platform.runJavaScript(code);
   }
 
   @override
@@ -107,7 +104,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
             Expanded(
               child: _showSourceView
                   ? _buildSourceView()
-                  : WebViewWidget(controller: _controller),
+                  : _platform.buildWebView(),
             ),
             _FooterBar(perPage: perPage, onSave: _save, onPublish: _publish, onExport: _exportHtml),
           ],
@@ -136,10 +133,23 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   void _onToolbarAction(String action) {
     switch (action) {
       case 'bg-setting':
-        _pickColorForBg();
+        // 颜色面板在 iframe 内部弹出，避免 Flutter 弹窗叠在 WebView 上卡死
+        _runJs('window.__WY_OPEN_COLOR_PANEL__("bg");');
+        break;
+      case 'comp-expand-horizontal':
+        _runJs('window.__WY_TOOLBAR_ACTION__("comp-expand", "horizontal");');
+        break;
+      case 'comp-expand-vertical':
+        _runJs('window.__WY_TOOLBAR_ACTION__("comp-expand", "vertical");');
         break;
       case 'text-bg':
-        _pickColorForTextBg();
+        _runJs('window.__WY_OPEN_COLOR_PANEL__("text-bg");');
+        break;
+      case 'font-family':
+        _runJs('window.__WY_OPEN_FONT_PANEL__();');
+        break;
+      case 'text-color':
+        _runJs('window.__WY_OPEN_COLOR_PANEL__("color");');
         break;
       case 'z-layer':
         ScaffoldMessenger.of(context).showSnackBar(
@@ -150,95 +160,8 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
           const SnackBar(content: Text('翻页动画偏好（去设置页调整）')),
         );
       default:
-        _controller.runJavaScript('window.__WY_TOOLBAR_ACTION__("$action");');
+        _runJs('window.__WY_TOOLBAR_ACTION__("$action");');
     }
-  }
-
-  Future<void> _pickColorForBg() async {
-    final color = await _showColorPicker('设置当前页背景色', const Color(0xFFFDF8F0));
-    if (color == null) return;
-    final hex = '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-    await _controller.runJavaScript('window.__WY_APPLY_BG__("$hex");');
-  }
-
-  Future<void> _pickColorForTextBg() async {
-    final color = await _showColorPicker('设置选中文字衬底色', Colors.white);
-    if (color == null) return;
-    final hex = '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-    await _controller.runJavaScript('window.__WY_APPLY_TEXT_BG__("$hex");');
-  }
-
-  Future<Color?> _showColorPicker(String title, Color initial) async {
-    // 给几个预设色 + 一个输入框，Web 上 flutter_colorpicker 太重，用这个轻量方案
-    const presets = [
-      Color(0xFFFDF8F0), Color(0xFFF2E9DA), Color(0xFFE8DCC8),
-      Color(0xFFD7C4A8), Color(0xFF8B5A2B), Color(0xFFC89B5B),
-      Color(0xFFFFFFFF), Color(0xFFF8E8E8), Color(0xFFE8F0E8),
-      Color(0xFFE8ECF0), Color(0xFFF0E8F0), Color(0xFF2D2D2D),
-    ];
-    Color picked = initial;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(title),
-        content: StatefulBuilder(
-          builder: (ctx, set) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('预设颜色', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: presets.map((c) {
-                  final isSelected = c.value == picked.value;
-                  return GestureDetector(
-                    onTap: () => set(() => picked = c),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isSelected ? const Color(0xFF8B5A2B) : Colors.black12,
-                          width: isSelected ? 3 : 1,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Container(width: 32, height: 32, decoration: BoxDecoration(color: picked, shape: BoxShape.circle, border: Border.all(color: Colors.black12))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '当前：#${picked.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF8B5A2B)),
-            onPressed: () => Navigator.pop(ctx, picked),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-    return picked;
   }
 
   Future<void> _save() async {
@@ -289,30 +212,35 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   }
 
   Future<void> _showSwitchToNormal() async {
-    final confirmed = await showLayoutToNormalSwitchDialog(context);
-    if (!confirmed) return;
-    final content = await _fetchContent();
-    if (content != null) {
-      final cleaned = _stripMarkers(content);
-      final plainHtml = cleaned.replaceAll(RegExp(r'<[^>]+>'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-      final deltaJson = jsonEncode({'ops': [{'insert': '$plainHtml\n'}]});
-      await context.read<DocumentProvider>().saveCurrent(newContent: deltaJson);
+    // 不再弹确认框：Flutter 弹窗叠在 WebView 上容易点不动；排版数据本来就会保留
+    try {
+      // 读取超时就当读不到，不能因为读取卡住导致整个切换没反应
+      final content = await _fetchContent().timeout(const Duration(seconds: 3), onTimeout: () => null);
+      if (content != null && content.isNotEmpty) {
+        // 先把可视化内容存回 layoutContent（此时 docMode 仍是 layout）
+        await context.read<DocumentProvider>().saveCurrent(newContent: content);
+        final cleaned = _stripMarkers(content);
+        final plainHtml = cleaned.replaceAll(RegExp(r'<[^>]+>'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final deltaJson = jsonEncode({'ops': [{'insert': '$plainHtml\n'}]});
+        // 显式写纯文本字段，避免写错到 layoutContent
+        await context.read<DocumentProvider>().setRawTextContent(deltaJson);
+      }
+      // 由 DocumentEditorRouter 自动重建为普通写作页，无需再 push 新路由
+      await context.read<DocumentProvider>().switchMode(DocMode.normalWrite);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('切换失败：$e')),
+        );
+      }
     }
-    await context.read<DocumentProvider>().switchMode(DocMode.normalWrite);
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const DocumentEditorRouter()),
-      (route) => route.isFirst,
-    );
   }
 
   String _stripMarkers(String html) {
     var s = html;
-    s = s.replaceAll(RegExp(r'<page-setting\b[^>]*/?>.*?</page-setting>', caseSensitive: false, dotAll: true), '');
-    s = s.replaceAll(RegExp(r'<page-setting\b[^>]*/>', caseSensitive: false), '');
-    s = s.replaceAll(RegExp(r'<page-break\b[^>]*/?>.*?</page-break>', caseSensitive: false, dotAll: true), '');
-    s = s.replaceAll(RegExp(r'<page-break\b[^>]*/>', caseSensitive: false), '');
+    // 只剥掉页面标记标签本身，保留页内正文（正文现在写在 page-setting 内部）
+    s = s.replaceAll(RegExp(r'</?page-setting\b[^>]*>', caseSensitive: false), '');
+    s = s.replaceAll(RegExp(r'<page-break\b[^>]*/?>', caseSensitive: false), '');
     s = s.replaceAll(RegExp(r'<script\b[^>]*>.*?</script>', caseSensitive: false, dotAll: true), '');
     s = s.replaceAll(RegExp(r'<iframe\b[^>]*>.*?</iframe>', caseSensitive: false, dotAll: true), '');
     return s.trim();
@@ -367,11 +295,14 @@ class _VisualToolbar extends StatelessWidget {
             _btn(Icons.image, '背景设置', 'bg-setting'),
             _btn(Icons.layers, '页面层级', 'z-layer'),
             const SizedBox(width: 12),
-            _btn(Icons.unfold_more, '点击展开', 'comp-expand'),
+            _btn(Icons.unfold_more, '横版展开', 'comp-expand-horizontal'),
+            _btn(Icons.view_agenda, '竖版展开', 'comp-expand-vertical'),
             _btn(Icons.broken_image, '文字碎裂', 'comp-shatter'),
             _btn(Icons.navigate_next, '翻页锚点', 'comp-pagebreak'),
             const SizedBox(width: 12),
             _btn(Icons.text_fields, '文字衬底', 'text-bg'),
+            _btn(Icons.font_download, '字体', 'font-family'),
+            _btn(Icons.format_color_text, '文字颜色', 'text-color'),
           ],
         ),
       ),

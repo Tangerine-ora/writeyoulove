@@ -11,12 +11,13 @@
     --wy-text: #3E2723;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #000; font-family: "Noto Serif SC", "PingFang SC", serif; color: var(--wy-text); }
+  html, body { margin: 0; padding: 0; background: var(--wy-cream); font-family: "Noto Serif SC", "PingFang SC", serif; color: var(--wy-text); }
 
   #wy-stage {
     position: fixed;
     inset: 0;
     overflow: hidden;
+    background: var(--wy-cream);
   }
 
   .wy-page {
@@ -25,29 +26,39 @@
     padding: 32px 48px;
     overflow-y: auto;
     display: none;
+    background-color: var(--wy-cream);
   }
   .wy-page.active {
     display: block;
   }
 
-  /* page-setting 背景 */
-  .wy-page[data-bg-color] {
-    background-color: attr(data-bg-color color);
-  }
-  .wy-page[data-bg-image] {
-    background-image: attr(data-bg-image url);
-  }
-  .wy-page[data-bg-mode="cover"] { background-size: cover; background-position: center; }
-  .wy-page[data-bg-mode="contain"] { background-size: contain; background-position: center; background-repeat: no-repeat; }
-  .wy-page[data-bg-mode="repeat"] { background-size: auto; background-repeat: repeat; }
+  /* page-setting 背景：attr() 在 Chromium 对 background 不生效，实际背景由 JS 设置内联样式 */
 
   /* 交互组件 */
   .wy-expand { cursor: pointer; border-bottom: 1px dashed var(--wy-warm-brown); }
   .wy-expand .wy-hidden { display: none; }
   .wy-expand.open .wy-hidden { display: inline; }
+  .wy-expand::after { content: " ▾"; color: var(--wy-warm-brown); font-size: 12px; }
+  .wy-expand.open::after { content: " ▴"; }
+  /* 竖版展开（旧结构：展开内容在标记内部） */
+  .wy-expand[data-mode="vertical"] .wy-hidden { display: none; }
+  .wy-expand[data-mode="vertical"].open .wy-hidden { display: block; margin-top: 4px; }
+  /* 竖版展开（新结构：展开内容挂在段落末尾，后文保持原位） */
+  .wy-hidden-block { display: none; }
+  .wy-hidden-block.open { display: block; margin-top: 4px; }
 
-  .wy-shatter { cursor: pointer; transition: opacity .6s, letter-spacing .6s; display: inline; }
-  .wy-shatter.shattered { opacity: 0; letter-spacing: 20px; }
+  /* 碎裂：原位只留一个可点击的印记，点击后原位置直接显示隐藏内容（无滑动动画） */
+  .wy-shatter {
+    cursor: pointer;
+    display: inline-block;
+    border: 1px dashed var(--wy-warm-brown);
+    border-radius: 6px;
+    background: rgba(139, 90, 43, 0.06);
+    color: var(--wy-warm-brown);
+    font-size: .92em;
+  }
+  .wy-shatter::after { content: " ✦"; font-size: 11px; }
+  .wy-shatter.shattered { display: none; }
   .wy-shatter + .wy-after-shatter { display: none; }
   .wy-shatter.shattered + .wy-after-shatter { display: inline; }
 
@@ -81,10 +92,71 @@
     stage.innerHTML = '';
     pages = _parsePages(html);
     pages.forEach(p => stage.appendChild(p));
+    _normalizeComponents(stage);
     window.__WY_PAGE_COUNT__ = pages.length;
     _bindInteractions(readOnly);
     _showPage(0);
   };
+
+  let _pvExpandSeq = 0;
+  function _pvClosestBlock(node, boundary) {
+    let n = node;
+    while (n && n !== boundary) {
+      const tag = n.tagName ? n.tagName.toLowerCase() : '';
+      if (['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'div'].includes(tag)) return n;
+      n = n.parentNode;
+    }
+    return null;
+  }
+
+  // 兼容旧文档：隐藏内容容器缺失时补回；竖版展开迁移到段末，避免把后文挤走
+  function _normalizeComponents(container) {
+    container.querySelectorAll('.wy-expand, .wy-shatter').forEach(function(el) {
+      const first = el.firstChild;
+      if (first && first.nodeType === Node.TEXT_NODE && /^\s/.test(first.nodeValue || '')) {
+        first.nodeValue = (first.nodeValue || '').replace(/^\s+/, '');
+      }
+    });
+    container.querySelectorAll('.wy-expand').forEach(function(el) {
+      const isVertical = el.getAttribute('data-mode') === 'vertical';
+      let h = el.querySelector('.wy-hidden');
+      if (isVertical) {
+        if (h && !el.getAttribute('data-expand-id')) {
+          const id = 'pve' + (++_pvExpandSeq);
+          el.setAttribute('data-expand-id', id);
+          h.classList.add('wy-hidden-block');
+          h.setAttribute('data-expand-id', id);
+          (_pvClosestBlock(el, container) || el.parentNode).appendChild(h);
+        } else if (!h) {
+          let id = el.getAttribute('data-expand-id');
+          if (!id) {
+            id = 'pve' + (++_pvExpandSeq);
+            el.setAttribute('data-expand-id', id);
+          }
+          if (!container.querySelector('.wy-hidden[data-expand-id="' + id + '"]')) {
+            const nh = document.createElement('span');
+            nh.className = 'wy-hidden wy-hidden-block';
+            nh.setAttribute('data-expand-id', id);
+            (_pvClosestBlock(el, container) || el.parentNode).appendChild(nh);
+          }
+        }
+        return;
+      }
+      if (!h) {
+        const nh = document.createElement('span');
+        nh.className = 'wy-hidden';
+        el.appendChild(nh);
+      }
+    });
+    container.querySelectorAll('.wy-shatter').forEach(function(el) {
+      const next = el.nextElementSibling;
+      if (!next || !next.classList.contains('wy-after-shatter')) {
+        const a = document.createElement('span');
+        a.className = 'wy-after-shatter';
+        el.parentNode.insertBefore(a, el.nextSibling);
+      }
+    });
+  }
 
   window.__WY_GO_PAGE__ = function(idx) {
     _showPage(idx);
@@ -99,10 +171,66 @@
     pages[idx].scrollTop = 0;
   }
 
+  // ===== 结构修正：历史文档里可能把分页标记/页容器嵌套在正文里 =====
+  function _firstNestedSetting(container) {
+    const all = container.querySelectorAll('page-setting');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].parentNode !== container) return all[i];
+    }
+    return null;
+  }
+  function _firstNestedBreak(container) {
+    const all = container.querySelectorAll('page-break');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].parentNode !== container) return all[i];
+    }
+    return null;
+  }
+  function _unwrapNestedSettings(container) {
+    let nested = _firstNestedSetting(container);
+    while (nested) {
+      const frag = document.createDocumentFragment();
+      while (nested.firstChild) frag.appendChild(nested.firstChild);
+      nested.parentNode.replaceChild(frag, nested);
+      nested = _firstNestedSetting(container);
+    }
+  }
+  function _promoteNestedBreaks(container) {
+    let pb = _firstNestedBreak(container);
+    while (pb) {
+      let current = pb;
+      while (current.parentNode && current.parentNode !== container) {
+        const parent = current.parentNode;
+        const clone = parent.cloneNode(false);
+        let n = current;
+        while (n) {
+          const next = n.nextSibling;
+          clone.appendChild(n);
+          n = next;
+        }
+        parent.parentNode.insertBefore(clone, parent.nextSibling);
+        current = clone;
+      }
+      const inner = current.querySelector ? current.querySelector('page-break') : null;
+      if (inner) {
+        // 分页标记可能把后面的内容"包"在自己里面，先放出子节点再删标记
+        while (inner.firstChild) inner.parentNode.insertBefore(inner.firstChild, inner);
+        inner.remove();
+      }
+      if (!current.tagName || current.tagName.toLowerCase() !== 'page-setting') {
+        const topPb = document.createElement('page-break');
+        current.parentNode.insertBefore(topPb, current);
+      }
+      pb = _firstNestedBreak(container);
+    }
+  }
+
   // 按 page-setting / page-break 切分页
   function _parsePages(html) {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = html;
+    _unwrapNestedSettings(wrapper);
+    _promoteNestedBreaks(wrapper);
 
     const rawPages = [];
     let current = {
@@ -116,13 +244,16 @@
       if (node.nodeType === Node.ELEMENT_NODE) {
         const tag = node.tagName.toLowerCase();
         if (tag === 'page-setting') {
-          if (current.nodes.length > 0 || rawPages.length > 0) {
+          // 只有当前页已有内容时才收尾，避免出现空白页
+          if (current.nodes.length > 0) {
             rawPages.push(current);
             current = { bgColor: '#FDF8F0', bgImage: null, bgMode: 'cover', nodes: [] };
           }
           current.bgColor = node.getAttribute('bg') || '#FDF8F0';
           current.bgImage = node.getAttribute('bg-image');
           current.bgMode = node.getAttribute('bg-mode') || 'cover';
+          // 兼容正文直接写在 page-setting 内部的结构
+          Array.from(node.childNodes).forEach(child => current.nodes.push(child));
         } else if (tag === 'page-break') {
           if (current.nodes.length > 0) {
             rawPages.push(current);
@@ -140,9 +271,21 @@
     return rawPages.map((p, i) => {
       const el = document.createElement('div');
       el.className = 'wy-page';
-      el.setAttribute('data-bg-color', p.bgColor);
-      if (p.bgImage) el.setAttribute('data-bg-image', p.bgImage);
-      el.setAttribute('data-bg-mode', p.bgMode);
+      el.style.backgroundColor = p.bgColor;
+      if (p.bgImage) {
+        el.style.backgroundImage = 'url("' + p.bgImage + '")';
+        el.style.backgroundPosition = 'center';
+        if (p.bgMode === 'contain') {
+          el.style.backgroundSize = 'contain';
+          el.style.backgroundRepeat = 'no-repeat';
+        } else if (p.bgMode === 'repeat') {
+          el.style.backgroundSize = 'auto';
+          el.style.backgroundRepeat = 'repeat';
+        } else {
+          el.style.backgroundSize = 'cover';
+          el.style.backgroundRepeat = 'no-repeat';
+        }
+      }
       p.nodes.forEach(n => el.appendChild(n.cloneNode(true)));
       return el;
     });
@@ -150,27 +293,25 @@
 
   function _bindInteractions(readOnly) {
     stage.querySelectorAll('.wy-expand').forEach(el => {
-      el.addEventListener('click', function() { this.classList.toggle('open'); });
+      el.addEventListener('click', function() {
+        const id = this.getAttribute('data-expand-id');
+        if (id) {
+          const h = stage.querySelector('.wy-hidden[data-expand-id="' + id + '"]');
+          if (h) { h.classList.toggle('open'); return; }
+        }
+        this.classList.toggle('open');
+      });
     });
     stage.querySelectorAll('.wy-shatter').forEach(el => {
-      el.addEventListener('click', function() { this.classList.add('shattered'); });
+      el.addEventListener('click', function() { this.classList.toggle('shattered'); });
     });
-    stage.querySelectorAll('.wy-pagebreak').forEach(el => {
-      el.addEventListener('click', function() {
-        _showPage(Math.min(currentIdx + 1, pages.length - 1));
-      });
-    });
-    // 禁止点击页面空白翻页（硬性要求）
-    if (readOnly) {
-      stage.addEventListener('click', function(e) {
-        // 翻页锚点已独立绑定
-      });
-    }
+    // 不再保留"点击翻页锚点跳下一页"：分页已由 page-break 真正切开，
+    // 旧锚点留着会在按回车/误点时连续翻页
   }
 
-  // 禁止键盘翻页（硬性要求）
+  // 禁止键盘翻页（硬性要求），Enter 一并拦截避免触发已聚焦元素的点击
   document.addEventListener('keydown', function(e) {
-    if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' '].includes(e.key)) {
+    if (['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' ', 'Enter'].includes(e.key)) {
       e.preventDefault();
       return false;
     }

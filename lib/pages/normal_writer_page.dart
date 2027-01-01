@@ -13,7 +13,6 @@ import '../services/delta_html_converter.dart';
 import '../services/delta_utils.dart';
 import '../services/export_service.dart';
 import '../services/word_counter.dart' show WordCounter;
-import 'document_editor_router.dart';
 import 'mode_switch_dialog.dart';
 
 /// 普通写作模式 —— flutter_quill 富文本编辑器
@@ -27,6 +26,9 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
   late final quill.QuillController _controller;
   final List<String> _undoStack = [];
   final List<String> _redoStack = [];
+  bool _applyingIndent = false;
+  bool _autoIndentScheduled = false;
+  String _lastPlain = '';
 
   @override
   void initState() {
@@ -59,12 +61,35 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
   }
 
   void _onDocChange() {
-    final currentDelta = jsonEncode(_controller.document.toDelta().toJson());
+    final delta = _controller.document.toDelta();
+    final plain = deltaToPlain(delta);
+
+    if (_applyingIndent) {
+      _lastPlain = plain;
+      return;
+    }
+
+    final currentDelta = jsonEncode(delta.toJson());
     if (_undoStack.isEmpty || _undoStack.last != currentDelta) {
       _undoStack.add(currentDelta);
       _redoStack.clear();
     }
-    _tryAutoIndent();
+
+    // 只有内容增多（输入/回车）才补缩进；删除时不要再补，否则缩进删不掉、光标被拉回
+    final grew = plain.length > _lastPlain.length;
+    _lastPlain = plain;
+    if (grew) _scheduleAutoIndent();
+  }
+
+  /// 文档变更回调里直接改文档会与 Quill 内部更新冲突，放到微任务里做
+  void _scheduleAutoIndent() {
+    if (_autoIndentScheduled) return;
+    _autoIndentScheduled = true;
+    Future.microtask(() {
+      _autoIndentScheduled = false;
+      if (!mounted) return;
+      _tryAutoIndent();
+    });
   }
 
   void _tryAutoIndent() {
@@ -72,18 +97,36 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
     if (prefs.prefs == null || !prefs.prefs!.autoIndent) return;
 
     final sel = _controller.selection;
-    if (!sel.isValid) return;
+    if (!sel.isValid || !sel.isCollapsed) return;
+    final pos = sel.baseOffset;
+    if (pos <= 0) return;
+
     final plain = deltaToPlain(_controller.document.toDelta());
-    if (sel.start <= 0) return;
-    if (sel.start >= plain.length) return;
-    final charBefore = plain[sel.start - 1];
-    if (charBefore != '\n') return;
-    if (sel.start + 1 < plain.length) {
-      final afterNewline = plain.substring(sel.start, sel.start + 2);
-      if (afterNewline == '\u3000\u3000') return;
+    if (pos > plain.length) return;
+
+    // 当前段落起点
+    final paraStart = pos == 0 ? 0 : plain.lastIndexOf('\n', pos - 1) + 1;
+    final inPara = plain.substring(paraStart, pos);
+
+    // 刚按回车（光标在新段落开头），或段落里刚敲下第一个字（含新建文档的第一行）
+    final isNewLine = plain[pos - 1] == '\n';
+    final isFirstChar = inPara.length == 1;
+    if (!isNewLine && !isFirstChar) return;
+
+    // 已缩进过就不重复加
+    if (plain.startsWith('\u3000\u3000', paraStart)) return;
+
+    _applyingIndent = true;
+    try {
+      _controller.replaceText(
+        paraStart,
+        0,
+        '\u3000\u3000',
+        TextSelection.collapsed(offset: pos + 2),
+      );
+    } finally {
+      _applyingIndent = false;
     }
-    _controller.document.insert(sel.start, '\u3000\u3000');
-    // document.insert 会自带光标移动到插入后位置
   }
 
   @override
@@ -156,6 +199,7 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
   Future<void> _showModeSwitchToLayout() async {
     final doc = context.read<DocumentProvider>().current!;
     final deltaJson = jsonEncode(_controller.document.toDelta().toJson());
+    // 先把当前纯文本存回 rawTextContent
     await context.read<DocumentProvider>().saveCurrent(newContent: deltaJson);
 
     if (doc.layoutContent.trim().isNotEmpty) {
@@ -164,17 +208,17 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
       if (result == ModeSwitchResult.cancel) return;
       if (result == ModeSwitchResult.regenerate) {
         final newLayout = DeltaHtmlConverter.instance.deltaToBasicHtml(deltaJson);
-        await context.read<DocumentProvider>().saveCurrent(newContent: newLayout);
+        // 必须显式写排版字段，不能走 saveCurrent（那会按当前模式写进纯文本）
+        await context.read<DocumentProvider>().setLayoutContent(newLayout);
       }
+    } else {
+      // 首次切换：把纯文本内容生成为排版 HTML，否则排版编辑器是空白
+      final newLayout = DeltaHtmlConverter.instance.deltaToBasicHtml(deltaJson);
+      await context.read<DocumentProvider>().setLayoutContent(newLayout);
     }
 
+    // 切换后由 DocumentEditorRouter 自动重建为排版编辑器，无需再 push 新路由
     await context.read<DocumentProvider>().switchMode(DocMode.layout);
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const DocumentEditorRouter()),
-      (route) => route.isFirst,
-    );
   }
 }
 

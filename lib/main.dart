@@ -1,5 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:provider/provider.dart';
 
 import 'providers/document_provider.dart';
@@ -7,14 +8,7 @@ import 'providers/preferences_provider.dart';
 import 'providers/draft_list_provider.dart';
 import 'pages/splash_page.dart';
 
-// WebView Web 平台注册（仅 Web 生效，其他平台 no-op）
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_web/webview_flutter_web.dart';
-
 void main() {
-  if (kIsWeb) {
-    WebViewPlatform.instance = WebWebViewPlatform();
-  }
   runApp(const WriteYouLoveApp());
 }
 
@@ -34,6 +28,16 @@ class WriteYouLoveApp extends StatelessWidget {
           return MaterialApp(
             title: 'WriteYouLove',
             debugShowCheckedModeBanner: false,
+            localizationsDelegates: [
+              FlutterQuillLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [
+              Locale('en', 'US'),
+              Locale('zh', 'CN'),
+            ],
             theme: _buildTheme(),
             home: const SplashPage(),
           );

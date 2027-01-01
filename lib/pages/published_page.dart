@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/document.dart';
 import '../providers/preferences_provider.dart';
+import 'webview_platform.dart';
 
 /// 已发布作品阅读页 —— 只读预览，仅底部按钮翻页
 class PublishedReaderPage extends StatefulWidget {
@@ -18,37 +18,32 @@ class PublishedReaderPage extends StatefulWidget {
 }
 
 class _PublishedReaderPageState extends State<PublishedReaderPage> {
-  late final WebViewController _controller;
+  late final WebViewPlatform _platform;
   int _currentPage = 0;
   int _totalPages = 1;
 
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFFDF8F0))
-      ..loadFlutterAsset('assets/web/preview.html')
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageFinished: (_) async {
-            await _controller.runJavaScript(
-              'window.__WY_PREVIEW_LOAD__(${jsonEncode(widget.doc.layoutContent)}, true);',
-            );
-            final count = await _controller.runJavaScriptReturningResult(
-              'window.__WY_PAGE_COUNT__ || 1',
-            );
-            if (!mounted) return;
-            setState(() => _totalPages = int.tryParse(count?.toString() ?? '1') ?? 1);
-          },
-        ),
-      );
+    _platform = WebViewPlatform(
+      onLoaded: () async {
+        await _platform.runJavaScript(
+          'window.__WY_PREVIEW_LOAD__(${jsonEncode(widget.doc.layoutContent)}, true);',
+        );
+        final count = await _platform.runJavaScriptReturningResult(
+          'window.__WY_PAGE_COUNT__ || 1',
+        );
+        if (!mounted) return;
+        setState(() => _totalPages = int.tryParse(count?.toString() ?? '1') ?? 1);
+      },
+    );
+    _platform.init('assets/web/preview.html');
   }
 
   Future<void> _goPage(int idx) async {
     if (idx < 0 || idx >= _totalPages) return;
     setState(() => _currentPage = idx);
-    await _controller.runJavaScript('window.__WY_GO_PAGE__($idx);');
+    await _platform.runJavaScript('window.__WY_GO_PAGE__($idx);');
   }
 
   @override
@@ -58,7 +53,7 @@ class _PublishedReaderPageState extends State<PublishedReaderPage> {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          WebViewWidget(controller: _controller),
+          _platform.buildWebView(),
           Positioned(
             top: 0,
             left: 0,

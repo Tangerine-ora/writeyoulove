@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
 
   # ===== 状态管理 =====
@@ -23,7 +25,6 @@ dependencies:
 
   # ===== WebView（排版模式 + 开发者模式）=====
   webview_flutter: ^4.14.1
-  webview_flutter_web: ^0.2.3
 
   # ===== 工具 =====
   uuid: ^4.6.0
