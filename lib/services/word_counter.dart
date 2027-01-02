@@ -52,6 +52,23 @@ class WordCounter {
   List<String> _splitPages(String html) {
     final splitBy = RegExp(r'(?=<page-setting\b|<page-break\b)', caseSensitive: false);
     final parts = html.split(splitBy).where((s) => s.trim().isNotEmpty).toList();
-    return parts.isEmpty ? [html] : parts;
+    // page-break 只是分页分隔符，不是一页；否则「2 页文档」会被数成 3 页
+    final pages = <String>[];
+    final loose = StringBuffer();
+    for (final part in parts) {
+      final head = part.trimLeft().toLowerCase();
+      if (head.startsWith('<page-break')) continue;
+      if (head.startsWith('<page-setting')) {
+        if (loose.toString().trim().isNotEmpty) {
+          pages.add(loose.toString());
+          loose.clear();
+        }
+        pages.add(part);
+      } else {
+        loose.write(part);
+      }
+    }
+    if (loose.toString().trim().isNotEmpty) pages.add(loose.toString());
+    return pages.isEmpty ? [html] : pages;
   }
 }

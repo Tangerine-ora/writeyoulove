@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +8,7 @@ import '../models/document.dart';
 import '../models/doc_mode.dart';
 import '../providers/document_provider.dart';
 import '../providers/draft_list_provider.dart';
+import '../providers/preferences_provider.dart';
 import 'document_editor_router.dart';
 import 'preferences_page.dart';
 import 'published_page.dart';
@@ -26,7 +29,78 @@ class _DraftListPageState extends State<DraftListPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // 预置示例文档（已存在则跳过）
+      await DocumentRepository.instance.ensureDemoDocument();
+      if (!mounted) return;
+      context.read<DraftListProvider>().refresh();
+      _loadPublished();
+      _maybeShowOnboarding();
+    });
+  }
+
+  /// 首次启动自动展示新手引导，之后可通过顶栏 ? 再次打开
+  Future<void> _maybeShowOnboarding() async {
+    final prefs = context.read<PreferencesProvider>();
+    for (var i = 0; i < 12 && prefs.loading; i++) {
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
+    if (!mounted || prefs.onboardingDone) return;
+    await _showGuide();
+    if (!mounted) return;
+    // 弹窗关闭后再记标记，避免弹窗异常时永远不再出现
+    await prefs.updatePrefs((p) => p..onboardingDone = true);
+  }
+
+  Future<bool> _showGuide() async {
+    final openDemo = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('欢迎来到 WriteYouLove'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            _GuideLine(
+              icon: Icons.edit_note,
+              title: '三种模式',
+              desc: '普通写作、排版可视化、开发者模式，三套内容互不覆盖，随时切换。',
+            ),
+            SizedBox(height: 14),
+            _GuideLine(
+              icon: Icons.auto_awesome,
+              title: '排版效果',
+              desc: '点「文字碎裂 / 展开」插入效果，之后点组件随时改内容、字体和颜色。',
+            ),
+            SizedBox(height: 14),
+            _GuideLine(
+              icon: Icons.menu_book,
+              title: '预览与发布',
+              desc: '预览里可以翻页查看效果，满意后发布成可阅读的作品。',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('先逛逛')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('打开示例')),
+        ],
+      ),
+    );
+    if (openDemo == true) {
+      await _openDemoDocument();
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _openDemoDocument() async {
+    await context.read<DocumentProvider>().load(DocumentRepository.demoDocId);
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const DocumentEditorRouter()),
+    ).then((_) {
+      if (!mounted) return;
       context.read<DraftListProvider>().refresh();
       _loadPublished();
     });
@@ -54,9 +128,9 @@ class _DraftListPageState extends State<DraftListPage> {
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: _selectMode ? Text('已选 ${_selected.length} 项') : null,
+        title: _selectMode
+            ? Text('已选 ${_selected.length} 项')
+            : const Text('WriteYouLove'),
         centerTitle: false,
         actions: [
           if (_selectMode)
@@ -75,6 +149,11 @@ class _DraftListPageState extends State<DraftListPage> {
                     },
             ),
           if (!_selectMode) ...[
+            IconButton(
+              icon: const Icon(Icons.help_outline),
+              tooltip: '新手引导',
+              onPressed: _showGuide,
+            ),
             IconButton(
               icon: const Icon(Icons.filter_list),
               tooltip: '筛选与搜索',
@@ -130,7 +209,7 @@ class _DraftListPageState extends State<DraftListPage> {
                 else
                   for (final doc in drafts)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                       child: _buildDocCard(doc),
                     ),
               ],
@@ -140,14 +219,23 @@ class _DraftListPageState extends State<DraftListPage> {
 
   Widget _sectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF8B5A2B),
-        ),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Songti SC',
+              fontFamilyFallback: ['SimSun', 'Source Han Serif SC', 'Noto Serif SC', 'serif'],
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.2,
+              color: Color(0xFF8B5A2B),
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(child: Divider()),
+        ],
       ),
     );
   }
@@ -188,13 +276,14 @@ class _DraftListPageState extends State<DraftListPage> {
       child: Container(
         width: 148,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: const Color(0xFFFFFDF8),
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE6D8C3)),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF8B5A2B).withOpacity(0.18),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+              color: const Color(0xFF8B5A2B).withOpacity(0.10),
+              blurRadius: 6,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
@@ -618,13 +707,38 @@ class _DraftListPageState extends State<DraftListPage> {
   String _previewOf(Document doc) {
     switch (doc.docMode) {
       case DocMode.normalWrite:
-        final t = doc.rawTextContent;
-        return t.isNotEmpty ? t : '（空）';
+        final t = _plainText(doc.rawTextContent);
+        return t.isEmpty ? '（空）' : t;
       case DocMode.layout:
-        return '排版模式 · ${doc.layoutContent.length} 字符';
+        final t = _plainText(doc.layoutContent);
+        return t.isEmpty ? '排版模式 · ${doc.layoutContent.length} 字符' : t;
       case DocMode.developer:
-        return '开发者模式 · ${doc.devContent.length} 字符';
+        final t = _plainText(doc.devContent);
+        return t.isEmpty ? '开发者模式 · ${doc.devContent.length} 字符' : t;
     }
+  }
+
+  /// 把 Delta JSON / HTML 转成纯文字摘要，避免列表里显示代码
+  String _plainText(String raw) {
+    if (raw.trim().isEmpty) return '';
+    var text = raw;
+    if (raw.trimLeft().startsWith('{')) {
+      try {
+        final data = jsonDecode(raw);
+        if (data is Map && data['ops'] is List) {
+          final buf = StringBuffer();
+          for (final op in data['ops'] as List) {
+            if (op is Map && op['insert'] is String) buf.write(op['insert']);
+          }
+          text = buf.toString();
+        }
+      } catch (_) {
+        // 不是合法 JSON 就按普通文本处理
+      }
+    }
+    text = text.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return text;
   }
 
   String _fmtTime(int ms) {
@@ -634,5 +748,43 @@ class _DraftListPageState extends State<DraftListPage> {
       return '今天 ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
     }
     return '${dt.year}-${dt.month}-${dt.day}';
+  }
+}
+
+/// 新手引导里的一行说明
+class _GuideLine extends StatelessWidget {
+  const _GuideLine({required this.icon, required this.title, required this.desc});
+
+  final IconData icon;
+  final String title;
+  final String desc;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: const Color(0xFF8B5A2B).withOpacity(0.12),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 18, color: const Color(0xFF8B5A2B)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
+              const SizedBox(height: 2),
+              Text(desc, style: const TextStyle(fontSize: 12, height: 1.5, color: Color(0xFF7A6553))),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }

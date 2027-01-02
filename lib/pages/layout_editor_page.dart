@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -193,12 +194,11 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   Future<void> _exportHtml() async {
     await _save();
     final doc = context.read<DocumentProvider>().current!;
-    final html = await ExportService.instance.exportHtmlPackage(doc);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('HTML 已生成：${html.length} 字符')),
-      );
-    }
+    final saved = await ExportService.instance.saveHtmlFile(doc);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(kIsWeb ? '已导出 $saved，请在浏览器下载里查看' : '已导出到 $saved')),
+    );
   }
 
   Future<void> _preview() async {
@@ -219,9 +219,13 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
       if (content != null && content.isNotEmpty) {
         // 先把可视化内容存回 layoutContent（此时 docMode 仍是 layout）
         await context.read<DocumentProvider>().saveCurrent(newContent: content);
-        final cleaned = _stripMarkers(content);
-        final plainHtml = cleaned.replaceAll(RegExp(r'<[^>]+>'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-        final deltaJson = jsonEncode({'ops': [{'insert': '$plainHtml\n'}]});
+        // 纯文本由 iframe 按块提取，保留段落换行（之前用正则剥标签会把全文拼成一行）
+        final plain = await _platform
+            .runJavaScriptReturningResult('window.__WY_PLAIN_TEXT__ ? window.__WY_PLAIN_TEXT__() : "";')
+            .timeout(const Duration(seconds: 3), onTimeout: () => null);
+        // 只裁首尾换行：用 trim() 会把首段开头的全角缩进一起吃掉
+        final text = (plain ?? '').replaceAll(RegExp(r'^[\r\n]+|[\r\n]+$'), '');
+        final deltaJson = jsonEncode({'ops': [{'insert': '$text\n'}]});
         // 显式写纯文本字段，避免写错到 layoutContent
         await context.read<DocumentProvider>().setRawTextContent(deltaJson);
       }
@@ -235,16 +239,6 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
       }
     }
   }
-
-  String _stripMarkers(String html) {
-    var s = html;
-    // 只剥掉页面标记标签本身，保留页内正文（正文现在写在 page-setting 内部）
-    s = s.replaceAll(RegExp(r'</?page-setting\b[^>]*>', caseSensitive: false), '');
-    s = s.replaceAll(RegExp(r'<page-break\b[^>]*/?>', caseSensitive: false), '');
-    s = s.replaceAll(RegExp(r'<script\b[^>]*>.*?</script>', caseSensitive: false, dotAll: true), '');
-    s = s.replaceAll(RegExp(r'<iframe\b[^>]*>.*?</iframe>', caseSensitive: false, dotAll: true), '');
-    return s.trim();
-  }
 }
 
 class _FooterBar extends StatelessWidget {
@@ -257,18 +251,23 @@ class _FooterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      color: const Color(0xFFF2E9DA),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBF5EA),
+        border: Border(top: BorderSide(color: Color(0xFFE6D8C3))),
+      ),
       child: Row(
         children: [
+          const Icon(Icons.menu_book_outlined, size: 15, color: Color(0xFF8B5A2B)),
+          const SizedBox(width: 6),
           Text('共 ${perPage.length} 页',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF795548))),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF7A6553))),
           const Spacer(),
-          FilledButton.tonal(onPressed: onSave, child: const Text('保存')),
+          FilledButton(onPressed: onSave, child: const Text('保存')),
           const SizedBox(width: 8),
           FilledButton.tonal(onPressed: onPublish, child: const Text('发布')),
           const SizedBox(width: 8),
-          FilledButton.tonal(onPressed: onExport, child: const Text('导出')),
+          TextButton(onPressed: onExport, child: const Text('导出')),
         ],
       ),
     );
@@ -282,8 +281,11 @@ class _VisualToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFFF2E9DA),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBF5EA),
+        border: Border(bottom: BorderSide(color: Color(0xFFE6D8C3))),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -291,15 +293,15 @@ class _VisualToolbar extends StatelessWidget {
             _btn(Icons.add_box, '插入空白页', 'insert-page'),
             _btn(Icons.copy, '复制当前页', 'duplicate-page'),
             _btn(Icons.delete, '删除当前页', 'delete-page'),
-            const SizedBox(width: 12),
+            _sep(),
             _btn(Icons.image, '背景设置', 'bg-setting'),
             _btn(Icons.layers, '页面层级', 'z-layer'),
-            const SizedBox(width: 12),
+            _sep(),
             _btn(Icons.unfold_more, '横版展开', 'comp-expand-horizontal'),
             _btn(Icons.view_agenda, '竖版展开', 'comp-expand-vertical'),
             _btn(Icons.broken_image, '文字碎裂', 'comp-shatter'),
             _btn(Icons.navigate_next, '翻页锚点', 'comp-pagebreak'),
-            const SizedBox(width: 12),
+            _sep(),
             _btn(Icons.text_fields, '文字衬底', 'text-bg'),
             _btn(Icons.font_download, '字体', 'font-family'),
             _btn(Icons.format_color_text, '文字颜色', 'text-color'),
@@ -309,16 +311,26 @@ class _VisualToolbar extends StatelessWidget {
     );
   }
 
+  Widget _sep() {
+    return Container(
+      width: 1,
+      height: 22,
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      color: const Color(0xFFE6D8C3),
+    );
+  }
+
   Widget _btn(IconData icon, String label, String action) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Tooltip(
         message: label,
         child: InkWell(
+          borderRadius: BorderRadius.circular(8),
           onTap: () => onAction(action),
           child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(icon, size: 22, color: const Color(0xFF8B5A2B)),
+            padding: const EdgeInsets.all(8),
+            child: Icon(icon, size: 21, color: const Color(0xFF5D4533)),
           ),
         ),
       ),

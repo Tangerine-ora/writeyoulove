@@ -56,11 +56,35 @@
     background: rgba(139, 90, 43, 0.06);
     color: var(--wy-warm-brown);
     font-size: .92em;
+    /* 避免继承段落的 text-indent，标记内凭空出现空白 */
+    text-indent: 0;
   }
   .wy-shatter::after { content: " ✦"; font-size: 11px; }
   .wy-shatter.shattered { display: none; }
   .wy-shatter + .wy-after-shatter { display: none; }
-  .wy-shatter.shattered + .wy-after-shatter { display: inline; }
+  .wy-shatter.shattered + .wy-after-shatter { display: inline; animation: wy-appear-soft .5s ease-out both; }
+
+  /* ===== 碎裂动画：字符碎片飞散 + 新文本浮现 ===== */
+  @keyframes wy-shard-fly {
+    0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); filter: blur(0); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.55); filter: blur(2px); }
+  }
+  @keyframes wy-appear-soft {
+    0% { opacity: 0; transform: translateY(6px); filter: blur(4px); }
+    100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+  .wy-shard-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 9990;
+  }
+  .wy-shard {
+    position: absolute;
+    will-change: transform, opacity;
+    animation: wy-shard-fly .66s cubic-bezier(.2, .6, .3, 1) forwards;
+  }
 
   .wy-pagebreak {
     display: inline-block;
@@ -77,10 +101,46 @@
     padding: 2px 6px;
     border-radius: 4px;
   }
+
+  /* ===== 导出文件的翻页条（App 内预览不用，由 Flutter 提供翻页栏）===== */
+  #wy-pager {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 0 16px;
+    background: var(--wy-cream);
+    border-top: 1px solid #E6D8C3;
+    z-index: 9995;
+    font-family: "Noto Serif SC", "PingFang SC", serif;
+  }
+  body.wy-with-pager #wy-pager { display: flex; }
+  body.wy-with-pager #wy-stage { bottom: 58px; }
+  .wy-pager-btn {
+    border: 1px solid #E6D8C3;
+    background: #FFFDF8;
+    color: #5D4533;
+    border-radius: 22px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .wy-pager-btn:disabled { opacity: .35; cursor: default; }
+  .wy-pager-label { min-width: 56px; text-align: center; font-size: 13px; color: #5D4533; }
 </style>
 </head>
 <body>
 <div id="wy-stage"></div>
+<div id="wy-pager">
+  <button class="wy-pager-btn" id="wy-prev">‹ 上一页</button>
+  <span class="wy-pager-label" id="wy-page-label">1 / 1</span>
+  <button class="wy-pager-btn" id="wy-next">下一页 ›</button>
+</div>
 
 <script>
 (function() {
@@ -109,13 +169,95 @@
     return null;
   }
 
+  // 去掉标记开头残留的空白（含嵌套 span 的情况），跳过隐藏内容
+  function _pvTrimLeadingSpace(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(node) {
+        const p = node.parentNode;
+        if (p && p.closest && p.closest('.wy-hidden')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let n = walker.nextNode();
+    while (n && !(n.nodeValue || '').trim()) {
+      n.nodeValue = '';
+      n = walker.nextNode();
+    }
+    if (n) n.nodeValue = (n.nodeValue || '').replace(/^[\s\u200B\u3000]+/, '');
+    const walker2 = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(node) {
+        const p = node.parentNode;
+        if (p && p.closest && p.closest('.wy-hidden')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let last = null, t;
+    while ((t = walker2.nextNode())) {
+      if ((t.nodeValue || '').trim()) last = t;
+    }
+    if (last) last.nodeValue = (last.nodeValue || '').replace(/[\s\u200B\u3000]+$/, '');
+  }
+
+  // 去掉内容框首尾残留的空白
+  function _pvTrimEdgeSpaces(el) {
+    const mkWalker = function() {
+      return document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    };
+    let walker = mkWalker();
+    let n = walker.nextNode();
+    while (n && !(n.nodeValue || '').trim()) {
+      n.nodeValue = '';
+      n = walker.nextNode();
+    }
+    if (n) n.nodeValue = (n.nodeValue || '').replace(/^[\s\u200B\u3000]+/, '');
+    walker = mkWalker();
+    let last = null, t;
+    while ((t = walker.nextNode())) {
+      if ((t.nodeValue || '').trim()) last = t;
+    }
+    if (last) last.nodeValue = (last.nodeValue || '').replace(/[\s\u200B\u3000]+$/, '');
+  }
+
+  // 去掉组件左右两侧的空白（旧文档里常有多余空格）
+  function _pvStripSpacesAround(el) {
+    let prev = el.previousSibling;
+    while (prev) {
+      if (prev.nodeType === Node.TEXT_NODE) {
+        if (!(prev.nodeValue || '').trim()) {
+          const p = prev.previousSibling;
+          prev.remove();
+          prev = p;
+          continue;
+        }
+        prev.nodeValue = (prev.nodeValue || '').replace(/[\s\u200B\u3000]+$/, '');
+      }
+      break;
+    }
+    let next = el.nextSibling;
+    if (el.classList.contains('wy-shatter') && next && next.nodeType === Node.ELEMENT_NODE &&
+        next.classList.contains('wy-after-shatter')) {
+      next = next.nextSibling;
+    }
+    while (next) {
+      if (next.nodeType === Node.TEXT_NODE) {
+        if (!(next.nodeValue || '').trim()) {
+          const n = next.nextSibling;
+          next.remove();
+          next = n;
+          continue;
+        }
+        next.nodeValue = (next.nodeValue || '').replace(/^[\s\u200B\u3000]+/, '');
+      }
+      break;
+    }
+  }
+
   // 兼容旧文档：隐藏内容容器缺失时补回；竖版展开迁移到段末，避免把后文挤走
   function _normalizeComponents(container) {
     container.querySelectorAll('.wy-expand, .wy-shatter').forEach(function(el) {
-      const first = el.firstChild;
-      if (first && first.nodeType === Node.TEXT_NODE && /^\s/.test(first.nodeValue || '')) {
-        first.nodeValue = (first.nodeValue || '').replace(/^\s+/, '');
-      }
+      _pvTrimLeadingSpace(el);
+      el.querySelectorAll('.wy-tail').forEach(function(t) { t.remove(); });
+      _pvStripSpacesAround(el);
     });
     container.querySelectorAll('.wy-expand').forEach(function(el) {
       const isVertical = el.getAttribute('data-mode') === 'vertical';
@@ -156,6 +298,10 @@
         el.parentNode.insertBefore(a, el.nextSibling);
       }
     });
+    // 内容框首尾的空白也清掉
+    container.querySelectorAll('.wy-hidden, .wy-after-shatter').forEach(function(el) {
+      _pvTrimEdgeSpaces(el);
+    });
   }
 
   window.__WY_GO_PAGE__ = function(idx) {
@@ -169,7 +315,30 @@
       p.classList.toggle('active', i === idx);
     });
     pages[idx].scrollTop = 0;
+    _updatePager();
   }
+
+  // 翻页条状态（只在导出文件里存在）
+  function _updatePager() {
+    const label = document.getElementById('wy-page-label');
+    if (!label) return;
+    label.textContent = (currentIdx + 1) + ' / ' + pages.length;
+    const prev = document.getElementById('wy-prev');
+    const next = document.getElementById('wy-next');
+    if (prev) prev.disabled = currentIdx <= 0;
+    if (next) next.disabled = currentIdx >= pages.length - 1;
+  }
+
+  // 导出文件入口：打开翻页条 + 载入正文
+  window.__WY_EXPORT_LOAD__ = function(html) {
+    document.body.classList.add('wy-with-pager');
+    window.__WY_PREVIEW_LOAD__(html, true);
+    const prev = document.getElementById('wy-prev');
+    const next = document.getElementById('wy-next');
+    if (prev) prev.addEventListener('click', function() { _showPage(currentIdx - 1); });
+    if (next) next.addEventListener('click', function() { _showPage(currentIdx + 1); });
+    _updatePager();
+  };
 
   // ===== 结构修正：历史文档里可能把分页标记/页容器嵌套在正文里 =====
   function _firstNestedSetting(container) {
@@ -263,7 +432,8 @@
           current.nodes.push(node);
         }
       } else {
-        current.nodes.push(node);
+        // 纯空白文本节点（标签之间的换行）不算内容，否则会多出一个空白页
+        if ((node.nodeValue || '').trim() !== '') current.nodes.push(node);
       }
     });
     if (current.nodes.length > 0 || rawPages.length === 0) rawPages.push(current);
@@ -303,10 +473,66 @@
       });
     });
     stage.querySelectorAll('.wy-shatter').forEach(el => {
-      el.addEventListener('click', function() { this.classList.toggle('shattered'); });
+      el.addEventListener('click', function() { _playShatter(this); });
     });
     // 不再保留"点击翻页锚点跳下一页"：分页已由 page-break 真正切开，
     // 旧锚点留着会在按回车/误点时连续翻页
+  }
+
+  // ===== 碎裂动画：把每个字拆成碎片飞散 =====
+  function _charRects(el) {
+    const rects = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = node.nodeValue || '';
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (!ch.trim()) continue;
+        const r = document.createRange();
+        r.setStart(node, i);
+        r.setEnd(node, i + 1);
+        const rect = r.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        rects.push({ ch: ch, left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+      }
+    }
+    return rects;
+  }
+
+  function _playShatter(el) {
+    if (el.classList.contains('shattered')) return;
+    const rects = _charRects(el);
+    const cs = getComputedStyle(el);
+    const fontSize = cs.fontSize;
+    const color = cs.color;
+    const fontFamily = cs.fontFamily;
+    el.classList.add('shattered');
+    if (!rects.length) return;
+    const layer = document.createElement('div');
+    layer.className = 'wy-shard-layer';
+    rects.forEach(function(r, i) {
+      const s = document.createElement('span');
+      s.className = 'wy-shard';
+      s.textContent = r.ch;
+      s.style.left = r.left + 'px';
+      s.style.top = r.top + 'px';
+      s.style.width = r.width + 'px';
+      s.style.height = r.height + 'px';
+      s.style.fontSize = fontSize;
+      s.style.fontFamily = fontFamily;
+      s.style.color = color;
+      s.style.display = 'flex';
+      s.style.alignItems = 'center';
+      s.style.justifyContent = 'center';
+      s.style.setProperty('--dx', (Math.random() * 90 - 45).toFixed(0) + 'px');
+      s.style.setProperty('--dy', (Math.random() * 60 + 20).toFixed(0) + 'px');
+      s.style.setProperty('--rot', (Math.random() * 120 - 60).toFixed(0) + 'deg');
+      s.style.animationDelay = (i % 8) * 10 + 'ms';
+      layer.appendChild(s);
+    });
+    document.body.appendChild(layer);
+    setTimeout(function() { layer.remove(); }, 900);
   }
 
   // 禁止键盘翻页（硬性要求），Enter 一并拦截避免触发已聚焦元素的点击

@@ -69,22 +69,39 @@ class _PreviewPageState extends State<PreviewPage> {
   Widget _buildPageTurnBar() {
     return Container(
       width: double.infinity,
-      color: const Color(0xFFFDF8F0),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFBF5EA),
+        border: Border(top: BorderSide(color: Color(0xFFE6D8C3))),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 8)],
+            color: const Color(0xFFFFFDF8),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFE6D8C3)),
+            boxShadow: [
+              BoxShadow(color: const Color(0xFF8B5A2B).withOpacity(0.10), blurRadius: 10, offset: const Offset(0, 3)),
+            ],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(icon: const Icon(Icons.chevron_left), onPressed: _currentPage > 0 ? () => _goPage(_currentPage - 1) : null),
-              Text('${_currentPage + 1} / $_totalPages'),
-              IconButton(icon: const Icon(Icons.chevron_right), onPressed: _currentPage < _totalPages - 1 ? () => _goPage(_currentPage + 1) : null),
+              IconButton(icon: const Icon(Icons.chevron_left, size: 20), onPressed: _currentPage > 0 ? () => _goPage(_currentPage - 1) : null),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  '${_currentPage + 1} / $_totalPages',
+                  style: const TextStyle(
+                    fontFamily: 'Songti SC',
+                    fontFamilyFallback: ['SimSun', 'Source Han Serif SC', 'Noto Serif SC', 'serif'],
+                    fontSize: 13,
+                    color: Color(0xFF5D4533),
+                  ),
+                ),
+              ),
+              IconButton(icon: const Icon(Icons.chevron_right, size: 20), onPressed: _currentPage < _totalPages - 1 ? () => _goPage(_currentPage + 1) : null),
             ],
           ),
         ),

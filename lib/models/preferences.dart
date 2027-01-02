@@ -24,6 +24,9 @@ class Preferences {
   // ===== 主题（预留）=====
   String themeMode = 'warmBrown';
 
+  // ===== 新手引导 =====
+  bool onboardingDone = false;
+
   Map<String, dynamic> toMap() => {
         'autoIndent': autoIndent,
         'defaultFontFamily': defaultFontFamily,
@@ -35,6 +38,7 @@ class Preferences {
         'imageCompressEnabled': imageCompressEnabled,
         'wordCountRule': wordCountRule,
         'themeMode': themeMode,
+        'onboardingDone': onboardingDone,
       };
 
   factory Preferences.fromMap(Map<String, dynamic> m) {
@@ -49,6 +53,7 @@ class Preferences {
     p.imageCompressEnabled = m['imageCompressEnabled'] as bool? ?? true;
     p.wordCountRule = m['wordCountRule'] as String? ?? 'withFullWidthSpace';
     p.themeMode = m['themeMode'] as String? ?? 'warmBrown';
+    p.onboardingDone = m['onboardingDone'] as bool? ?? false;
     return p;
   }
 }

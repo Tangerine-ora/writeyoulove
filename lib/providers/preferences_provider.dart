@@ -37,4 +37,5 @@ class PreferencesProvider with ChangeNotifier {
   String get homeEntry => _prefs?.homeEntry ?? 'drafts';
   String get wordCountRule => _prefs?.wordCountRule ?? 'withFullWidthSpace';
   String get themeMode => _prefs?.themeMode ?? 'warmBrown';
+  bool get onboardingDone => _prefs?.onboardingDone ?? false;
 }

@@ -48,35 +48,127 @@ class WriteYouLoveApp extends StatelessWidget {
 
   ThemeData _buildTheme() {
     const warmBrown = Color(0xFF8B5A2B);
-    const creamWhite = Color(0xFFFDF8F0);
+    const creamWhite = Color(0xFFFBF5EA);
+    const paper = Color(0xFFFFFDF8);
+    const ink = Color(0xFF3E2723);
+    const inkSoft = Color(0xFF7A6553);
+    const line = Color(0xFFE6D8C3);
+    const serif = 'Songti SC';
+    const serifFallback = ['SimSun', 'Source Han Serif SC', 'Noto Serif SC', 'serif'];
+
     final scheme = ColorScheme.fromSeed(
       seedColor: warmBrown,
       brightness: Brightness.light,
       surface: creamWhite,
       primary: warmBrown,
-      secondary: Color(0xFFC89B5B),
+      secondary: const Color(0xFFC89B5B),
     );
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
+    final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+    final text = base.textTheme.copyWith(
+      headlineSmall: base.textTheme.headlineSmall?.copyWith(
+          fontFamily: serif,
+          fontFamilyFallback: serifFallback,
+          color: ink,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.5),
+      titleLarge: base.textTheme.titleLarge?.copyWith(
+          fontFamily: serif,
+          fontFamilyFallback: serifFallback,
+          color: ink,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.5),
+      titleMedium: base.textTheme.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w600),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(color: ink, height: 1.6),
+      bodySmall: base.textTheme.bodySmall?.copyWith(color: inkSoft),
+    );
+
+    return base.copyWith(
       scaffoldBackgroundColor: creamWhite,
+      textTheme: text,
       appBarTheme: const AppBarTheme(
-        backgroundColor: warmBrown,
-        foregroundColor: Colors.white,
+        backgroundColor: creamWhite,
+        foregroundColor: ink,
         elevation: 0,
-        centerTitle: true,
-      ),
-      cardTheme: CardThemeData(
-        color: Colors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: Color(0xFFD7C4A8), width: 0.5),
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.5,
+          color: ink,
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      cardTheme: CardThemeData(
+        color: paper,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: line, width: 1),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
+      dialogTheme: DialogThemeData(
+        backgroundColor: paper,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        titleTextStyle: const TextStyle(
+          fontFamily: serif,
+          fontFamilyFallback: serifFallback,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: paper,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: paper,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        hintStyle: const TextStyle(color: Color(0xFFA08C78)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: warmBrown, width: 1.4),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: warmBrown,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: warmBrown,
         foregroundColor: Colors.white,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: ink,
+        contentTextStyle: const TextStyle(color: Color(0xFFF5EDE2)),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: ink),
       ),
     );
   }

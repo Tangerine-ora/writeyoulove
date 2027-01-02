@@ -1,8 +1,9 @@
 import 'dart:convert';
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
-import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:provider/provider.dart';
 
 import '../models/document.dart';
@@ -24,9 +25,13 @@ class NormalWriterPage extends StatefulWidget {
 
 class _NormalWriterPageState extends State<NormalWriterPage> {
   late final quill.QuillController _controller;
+  // 自己的撤销/重做栈：每步存整份 Delta JSON，撤销时整份还原，格式不丢
   final List<String> _undoStack = [];
   final List<String> _redoStack = [];
+  final ValueNotifier<bool> _canUndo = ValueNotifier(false);
+  final ValueNotifier<bool> _canRedo = ValueNotifier(false);
   bool _applyingIndent = false;
+  bool _restoring = false;
   bool _autoIndentScheduled = false;
   String _lastPlain = '';
 
@@ -42,6 +47,8 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
 
   @override
   void dispose() {
+    _canUndo.dispose();
+    _canRedo.dispose();
     _controller.removeListener(_onDocChange);
     _controller.dispose();
     super.dispose();
@@ -58,27 +65,67 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
     } catch (_) {
       _controller.clear();
     }
+    _lastPlain = deltaToPlain(_controller.document.toDelta());
+    _undoStack
+      ..clear()
+      ..add(_currentSnapshot());
+    _syncHistoryButtons();
+  }
+
+  String _currentSnapshot() => jsonEncode(_controller.document.toDelta().toJson());
+
+  void _syncHistoryButtons() {
+    _canUndo.value = _undoStack.length > 1;
+    _canRedo.value = _redoStack.isNotEmpty;
   }
 
   void _onDocChange() {
-    final delta = _controller.document.toDelta();
-    final plain = deltaToPlain(delta);
+    final plain = deltaToPlain(_controller.document.toDelta());
 
-    if (_applyingIndent) {
+    if (_restoring) {
       _lastPlain = plain;
       return;
     }
 
-    final currentDelta = jsonEncode(delta.toJson());
-    if (_undoStack.isEmpty || _undoStack.last != currentDelta) {
-      _undoStack.add(currentDelta);
-      _redoStack.clear();
+    if (_applyingIndent) {
+      // 自动缩进是在本次输入之后补的，同步刷新栈顶，撤销时不会把缩进弄丢；
+      // 但正在打拼音时不能刷新，否则拼音中间态会被写进撤销栈
+      _lastPlain = plain;
+      if (_undoStack.isNotEmpty && !_endsWithAsciiLetter(plain)) {
+        _undoStack[_undoStack.length - 1] = _currentSnapshot();
+      }
+      return;
     }
+
+    if (plain != _lastPlain) _recordHistory(plain);
 
     // 只有内容增多（输入/回车）才补缩进；删除时不要再补，否则缩进删不掉、光标被拉回
     final grew = plain.length > _lastPlain.length;
     _lastPlain = plain;
     if (grew) _scheduleAutoIndent();
+  }
+
+  /// 文档末尾总有一个换行，先去掉再判断"最后一个可见字符是不是英文字母"。
+  /// 输入法打拼音时文档里就是拼音，这种中间态不能进撤销栈，
+  /// 否则撤销一次只会退回"英语拼音"。
+  static final RegExp _asciiTail = RegExp(r'[A-Za-z]$');
+
+  bool _endsWithAsciiLetter(String plain) =>
+      _asciiTail.hasMatch(plain.replaceAll(RegExp(r'\s+$'), ''));
+
+  void _recordHistory(String plain) {
+    if (_undoStack.isNotEmpty && _currentSnapshot() == _undoStack.last) return;
+    if (_endsWithAsciiLetter(plain)) return; // 拼音中间态，等候选词上屏再记
+    _pushSnapshot();
+  }
+
+  void _pushSnapshot() {
+    final snapshot = _currentSnapshot();
+    if (_undoStack.isNotEmpty && _undoStack.last == snapshot) return;
+    _undoStack.add(snapshot);
+    if (_undoStack.length > 300) _undoStack.removeAt(0);
+    _redoStack.clear();
+    _syncHistoryButtons();
   }
 
   /// 文档变更回调里直接改文档会与 Quill 内部更新冲突，放到微任务里做
@@ -103,6 +150,9 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
 
     final plain = deltaToPlain(_controller.document.toDelta());
     if (pos > plain.length) return;
+
+    // 正在打拼音（文本末尾是英文字母）先不补缩进，避免把拼音当正文处理
+    if (_endsWithAsciiLetter(plain)) return;
 
     // 当前段落起点
     final paraStart = pos == 0 ? 0 : plain.lastIndexOf('\n', pos - 1) + 1;
@@ -147,14 +197,34 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
         appBar: AppBar(
           title: Text(doc.title),
           actions: [
-            IconButton(icon: const Icon(Icons.undo), tooltip: '撤销', onPressed: _undoStack.isNotEmpty ? _undo : null),
-            IconButton(icon: const Icon(Icons.redo), tooltip: '重做', onPressed: _redoStack.isNotEmpty ? _redo : null),
+            // 撤销/重做用本页自己的栈（按字、拼音不单独占一步）；
+            // 用 ValueListenableBuilder 只重建这两个按钮，避免每次敲字重建整页
+            ValueListenableBuilder<bool>(
+              valueListenable: _canUndo,
+              builder: (context, can, _) => IconButton(
+                icon: const Icon(Icons.undo),
+                tooltip: '撤销',
+                onPressed: can ? _undo : null,
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: _canRedo,
+              builder: (context, can, _) => IconButton(
+                icon: const Icon(Icons.redo),
+                tooltip: '重做',
+                onPressed: can ? _redo : null,
+              ),
+            ),
             IconButton(icon: const Icon(Icons.swap_horiz), tooltip: '切换到排版模式', onPressed: _showModeSwitchToLayout),
           ],
         ),
         body: Column(
           children: [
-            quill.QuillSimpleToolbar(controller: _controller),
+            // 工具栏自带的 ↶ ↷ 走 Quill 内部历史，会和上面的按钮打架，关掉
+            quill.QuillSimpleToolbar(
+              controller: _controller,
+              config: const quill.QuillSimpleToolbarConfig(showUndo: false, showRedo: false),
+            ),
             Expanded(child: quill.QuillEditor.basic(controller: _controller)),
             _FooterBar(wordCount: wordCount),
           ],
@@ -180,20 +250,36 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
   }
 
   void _undo() {
-    if (_undoStack.isEmpty) return;
-    final currentDelta = jsonEncode(_controller.document.toDelta().toJson());
-    _redoStack.add(currentDelta);
-    final prev = _undoStack.removeLast();
-    final delta = deltaFromJsonString(prev);
-    _controller.document = quill.Document.fromDelta(delta);
+    if (_undoStack.length < 2) return;
+    _redoStack.add(_undoStack.removeLast());
+    _restoreSnapshot(_undoStack.last);
   }
 
   void _redo() {
     if (_redoStack.isEmpty) return;
-    final next = _redoStack.removeLast();
-    final delta = deltaFromJsonString(next);
-    _controller.document = quill.Document.fromDelta(delta);
-    _undoStack.add(next);
+    final snapshot = _redoStack.removeLast();
+    _undoStack.add(snapshot);
+    _restoreSnapshot(snapshot);
+  }
+
+  void _restoreSnapshot(String snapshot) {
+    _restoring = true;
+    try {
+      final delta = deltaFromJsonString(snapshot);
+      _controller.document = quill.Document.fromDelta(delta);
+      _lastPlain = deltaToPlain(delta);
+      // 光标放到末尾，避免撤销后跳回文档开头
+      final end = _controller.document.length - 1;
+      _controller.updateSelection(
+        TextSelection.collapsed(offset: end < 0 ? 0 : end),
+        quill.ChangeSource.local,
+      );
+    } catch (_) {
+      // 快照损坏就当这次撤销无效
+    } finally {
+      _restoring = false;
+    }
+    _syncHistoryButtons();
   }
 
   Future<void> _showModeSwitchToLayout() async {
