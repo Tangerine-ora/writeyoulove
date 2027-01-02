@@ -29,10 +29,12 @@
 | Android | iOS |
 | --- | --- |
 | ![Android 下载](docs/qr-android.png) | ![iOS 下载](docs/qr-ios.png) |
-| 扫码前往 Releases 下载 APK | 扫码前往 Releases（iOS 目前需自签名或 TestFlight 安装） |
+| 扫码直接下载 APK（arm64，约 20MB） | 扫码前往 Releases（iOS 需自签名或 TestFlight 安装） |
 
-> 两个二维码当前都指向 [Releases](https://github.com/Tangerine-ora/writeyoulove/releases/latest)。
-> 等 Android 出正式 APK、iOS 上架 TestFlight/App Store 后，把下面的链接替换掉重新生成二维码即可。
+Android 直链：[writeyoulove-1.0.0-arm64.apk](docs/download/writeyoulove-1.0.0-arm64.apk)（arm64 架构，覆盖绝大多数现代安卓手机；安装时需允许「安装未知来源应用」）
+
+> iOS 二维码当前指向 [Releases](https://github.com/Tangerine-ora/writeyoulove/releases/latest)。
+> 等上架 TestFlight/App Store 后，替换该链接重新生成二维码即可。
 
 ## 本地运行
 

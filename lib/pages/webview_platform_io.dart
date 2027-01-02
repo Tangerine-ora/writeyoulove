@@ -1,4 +1,6 @@
 // IO 平台实现 —— Android/iOS/桌面
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -29,7 +31,18 @@ class WebViewPlatform {
   }
 
   Future<String?> runJavaScriptReturningResult(String code) async {
-    return await _controller.runJavaScriptReturningResult(code);
+    final Object result = await _controller.runJavaScriptReturningResult(code);
+    var text = result.toString();
+    // Android 端返回的是 JSON 编码结果：字符串会带引号和转义，这里还原
+    if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is String) text = decoded;
+      } catch (_) {
+        // 不是合法 JSON 就按原样返回
+      }
+    }
+    return text;
   }
 
   Future<void> loadRequest(Uri uri) async {
