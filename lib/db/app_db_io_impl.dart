@@ -1,45 +1,28 @@
-import 'dart:convert';
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_db.dart';
 
-/// Desktop / Mobile 实现 —— dart:io File JSON 存储
+/// Desktop / Mobile 实现 —— shared_preferences（Android SharedPreferences / 桌面 JSON 文件）
 class AppDbPlatform extends AppDbPlatformBase {
   AppDbPlatform._();
   static final AppDbPlatform instance = AppDbPlatform._();
 
-  String? _dir;
+  SharedPreferences? _prefs;
 
-  Future<String> get _dirPath async {
-    if (_dir != null) return _dir!;
-    try {
-      final d = await getApplicationDocumentsDirectory();
-      _dir = d.path;
-    } catch (_) {
-      // path_provider 不可用时退回临时目录，避免整个应用读写全废
-      final fallback = Directory('${Directory.systemTemp.path}/writeyoulove');
-      await fallback.create(recursive: true);
-      _dir = fallback.path;
-    }
-    return _dir!;
+  Future<void> _ensure() async {
+    if (_prefs != null) return;
+    _prefs = await SharedPreferences.getInstance();
   }
 
   @override
   Future<String?> readValue(String key) async {
-    try {
-      final f = File('${await _dirPath}/$key');
-      if (!await f.exists()) return null;
-      return await f.readAsString();
-    } catch (_) {
-      return null;
-    }
+    await _ensure();
+    return _prefs!.getString(key);
   }
 
   @override
   Future<void> writeValue(String key, String content) async {
-    final path = '${await _dirPath}/$key';
-    await Directory(path.substring(0, path.lastIndexOf('/'))).create(recursive: true);
-    await File(path).writeAsString(content, encoding: utf8);
+    await _ensure();
+    await _prefs!.setString(key, content);
   }
 }

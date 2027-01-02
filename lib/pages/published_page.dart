@@ -50,11 +50,18 @@ class _PublishedReaderPageState extends State<PublishedReaderPage> {
   }
 
   Future<void> _export() async {
-    final saved = await ExportService.instance.saveHtmlFile(widget.doc, langCode: context.l10n.code);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(kIsWeb ? context.l10n.exportedWeb(saved) : context.l10n.exportedNative(saved))),
-    );
+    try {
+      final saved = await ExportService.instance.saveHtmlFile(widget.doc, langCode: context.l10n.code);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(kIsWeb ? context.l10n.exportedWeb(saved) : context.l10n.exportedNative(saved))),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('导出失败：$e')),
+      );
+    }
   }
 
   @override

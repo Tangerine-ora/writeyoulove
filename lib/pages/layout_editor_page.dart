@@ -200,11 +200,18 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   Future<void> _exportHtml() async {
     await _save();
     final doc = context.read<DocumentProvider>().current!;
-    final saved = await ExportService.instance.saveHtmlFile(doc, langCode: context.l10n.code);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(kIsWeb ? context.l10n.exportedWeb(saved) : context.l10n.exportedNative(saved))),
-    );
+    try {
+      final saved = await ExportService.instance.saveHtmlFile(doc, langCode: context.l10n.code);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(kIsWeb ? context.l10n.exportedWeb(saved) : context.l10n.exportedNative(saved))),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('导出失败：$e')),
+      );
+    }
   }
 
   Future<void> _preview() async {

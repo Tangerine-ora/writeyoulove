@@ -116,7 +116,7 @@ class AppL10n {
   String get pageTurnHint => _s('翻页动画偏好（去设置页调整）', 'Keutamaan animasi halaman (ubah di Tetapan)');
   String switchFailed(Object e) => _s('切换失败：$e', 'Gagal menukar: $e');
   String exportedWeb(String name) => _s('已导出 $name，请在浏览器下载里查看', '$name telah dieksport, semak muat turun pelayar');
-  String exportedNative(String path) => _s('已导出到 $path', 'Dieksport ke $path');
+  String exportedNative(String path) => _s('已生成 $path，在分享面板里保存即可', 'Fail $path dijana, simpan melalui panel kongsi');
   String get exportHtml => _s('导出 HTML', 'Eksport HTML');
 
   String get insertPage => _s('插入空白页', 'Sisip halaman kosong');
