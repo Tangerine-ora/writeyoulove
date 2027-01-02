@@ -265,7 +265,7 @@
     <div class="wy-cp-swatches" id="wy-cp-swatches"></div>
     <div class="wy-cp-actions">
       <button class="ghost" id="wy-cp-cancel">取消</button>
-      <label class="wy-cp-custom">自定义 <input type="color" id="wy-cp-custom" value="#FDF8F0"/></label>
+      <label class="wy-cp-custom"><span id="wy-cp-custom-label">自定义</span> <input type="color" id="wy-cp-custom" value="#FDF8F0"/></label>
     </div>
   </div>
 </div>
@@ -273,7 +273,7 @@
 <!-- 字体面板 -->
 <div id="wy-font-panel">
   <div class="wy-cp-card">
-    <div class="wy-cp-title">选择字体</div>
+    <div class="wy-cp-title" id="wy-font-title">选择字体</div>
     <div class="wy-font-list" id="wy-font-list"></div>
     <div class="wy-cp-actions">
       <button class="ghost" id="wy-font-cancel">取消</button>
@@ -294,11 +294,11 @@
       <textarea id="wy-edit-b" rows="4"></textarea>
     </label>
     <label class="wy-field">
-      <span>字体</span>
+      <span id="wy-edit-label-font">字体</span>
       <select id="wy-edit-font"></select>
     </label>
     <div class="wy-field">
-      <span>文字颜色</span>
+      <span id="wy-edit-label-color">文字颜色</span>
       <div class="wy-edit-colors" id="wy-edit-colors"></div>
     </div>
     <div class="wy-edit-actions">
@@ -311,6 +311,108 @@
 <script>
 (function() {
   const root = document.getElementById('wy-editor-root');
+
+  // ===== 界面语言（中文 / 马来语）=====
+  // Flutter 侧加载后调用 __WY_SET_LOCALE__('zh' | 'ms') 切换；
+  // 只影响编辑器的操作界面，不影响正文内容。
+  const WY_I18N = {
+    zh: {
+      cpBg: '设置当前页背景色',
+      cpColor: '设置文字颜色',
+      cpTextBg: '设置选中文字衬底色',
+      pickFont: '选择字体',
+      custom: '自定义',
+      cancel: '取消',
+      save: '保存',
+      editTitleShatter: '编辑碎裂效果',
+      editTitleExpand: '编辑展开效果',
+      aShatter: '原文（点击前显示）',
+      bShatter: '点击后内容',
+      aExpand: '展开标题（正文中显示）',
+      bExpand: '展开内容',
+      labelFont: '字体',
+      labelColor: '文字颜色',
+      defaultFont: '默认字体',
+      none: '无',
+      defaultColor: '默认颜色',
+      expandPh: '▼ 点击展开',
+      shatterPh: '点击碎裂',
+      clickEdit: '点击编辑',
+      fontDefault: '默认（宋体）',
+      fontHei: '黑体',
+      fontKai: '楷体',
+      fontFang: '仿宋',
+      fontSong: '宋体',
+      fontSans: '无衬线',
+      fontSerif: '衬线',
+    },
+    ms: {
+      cpBg: 'Tetapkan warna latar halaman',
+      cpColor: 'Tetapkan warna teks',
+      cpTextBg: 'Tetapkan warna latar teks',
+      pickFont: 'Pilih fon',
+      custom: 'Tersuai',
+      cancel: 'Batal',
+      save: 'Simpan',
+      editTitleShatter: 'Edit kesan pecahan',
+      editTitleExpand: 'Edit kesan kembang',
+      aShatter: 'Teks asal (dipapar sebelum ketik)',
+      bShatter: 'Kandungan selepas ketik',
+      aExpand: 'Tajuk kembang (dipapar dalam teks)',
+      bExpand: 'Kandungan kembang',
+      labelFont: 'Fon',
+      labelColor: 'Warna teks',
+      defaultFont: 'Fon lalai',
+      none: 'Tiada',
+      defaultColor: 'Warna lalai',
+      expandPh: '▼ Ketik untuk kembang',
+      shatterPh: 'Ketik untuk pecah',
+      clickEdit: 'ketik untuk edit',
+      fontDefault: 'Lalai (Songti)',
+      fontHei: 'Hei (sans)',
+      fontKai: 'Kai',
+      fontFang: 'FangSong',
+      fontSong: 'Song',
+      fontSans: 'Sans-serif',
+      fontSerif: 'Serif',
+    },
+  };
+  let WY_LANG = 'zh';
+  function T(k) {
+    const table = WY_I18N[WY_LANG] || WY_I18N.zh;
+    return table[k] || WY_I18N.zh[k] || k;
+  }
+
+  // 把静态标签刷成当前语言；标记上的"点击编辑"提示是伪元素，用注入样式覆盖
+  function _wyApplyLocale() {
+    const set = function(id, text) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    set('wy-font-title', T('pickFont'));
+    set('wy-cp-custom-label', T('custom'));
+    set('wy-cp-cancel', T('cancel'));
+    set('wy-font-cancel', T('cancel'));
+    set('wy-edit-cancel', T('cancel'));
+    set('wy-edit-save', T('save'));
+    set('wy-edit-label-font', T('labelFont'));
+    set('wy-edit-label-color', T('labelColor'));
+    let style = document.getElementById('wy-loc-style');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'wy-loc-style';
+      document.head.appendChild(style);
+    }
+    style.textContent =
+      '.wy-expand::after { content: " ▾ ' + T('clickEdit') + '"; }' +
+      '.wy-shatter::after { content: " ✦ ' + T('clickEdit') + '"; }';
+  }
+
+  window.__WY_SET_LOCALE__ = function(code) {
+    WY_LANG = code === 'ms' ? 'ms' : 'zh';
+    document.documentElement.lang = WY_LANG;
+    _wyApplyLocale();
+  };
 
   // ===== 对外暴露 API（Flutter 通过 runJavaScript 调用）=====
   window.__WY_LOAD_CONTENT__ = function(html) {
@@ -858,7 +960,7 @@
           span.className = 'wy-expand';
           span.setAttribute('data-mode', mode);
           // 去掉选区首尾空白，避免组件前面凭空多出一个空格
-          span.textContent = (mid || '').trim() || '▼ 点击展开';
+          span.textContent = (mid || '').trim() || T('expandPh');
           if (mode === 'vertical') {
             // 竖版：隐藏内容不放标记里，稍后挂到段落末尾，避免把后面的文字挤到下一行
             const id = _nextExpandId();
@@ -891,7 +993,7 @@
           const span = document.createElement('span');
           span.className = 'wy-shatter';
           // 去掉选区首尾空白，避免标记前面出现空白
-          span.textContent = (mid || '').trim() || '点击碎裂';
+          span.textContent = (mid || '').trim() || T('shatterPh');
           const after = document.createElement('span');
           after.className = 'wy-after-shatter';
           // 同上：占位由 CSS 提供，不写进正文
@@ -963,8 +1065,8 @@
     const r = _currentRange();
     _cpRange = r ? r.cloneRange() : null;
     cpTitle.textContent = _cpMode === 'bg'
-      ? '设置当前页背景色'
-      : (_cpMode === 'color' ? '设置文字颜色' : '设置选中文字衬底色');
+      ? T('cpBg')
+      : (_cpMode === 'color' ? T('cpColor') : T('cpTextBg'));
     cpSwatches.innerHTML = '';
     COLOR_PRESETS.forEach(function(c) {
       const b = document.createElement('div');
@@ -1027,20 +1129,20 @@
   const fontPanel = document.getElementById('wy-font-panel');
   const fontList = document.getElementById('wy-font-list');
   const FONT_OPTIONS = [
-    { name: '默认（宋体）', value: 'inherit' },
-    { name: '黑体', value: '"Microsoft YaHei", "PingFang SC", sans-serif' },
-    { name: '楷体', value: '"KaiTi", "楷体", serif' },
-    { name: '仿宋', value: '"FangSong", "仿宋", serif' },
-    { name: '宋体', value: '"SimSun", "Songti SC", serif' },
-    { name: '无衬线', value: 'sans-serif' },
-    { name: '衬线', value: 'serif' },
+    { key: 'fontDefault', value: 'inherit' },
+    { key: 'fontHei', value: '"Microsoft YaHei", "PingFang SC", sans-serif' },
+    { key: 'fontKai', value: '"KaiTi", "楷体", serif' },
+    { key: 'fontFang', value: '"FangSong", "仿宋", serif' },
+    { key: 'fontSong', value: '"SimSun", "Songti SC", serif' },
+    { key: 'fontSans', value: 'sans-serif' },
+    { key: 'fontSerif', value: 'serif' },
   ];
 
   window.__WY_OPEN_FONT_PANEL__ = function() {
     fontList.innerHTML = '';
     FONT_OPTIONS.forEach(function(f) {
       const b = document.createElement('button');
-      b.textContent = f.name;
+      b.textContent = T(f.key);
       if (f.value !== 'inherit') b.style.fontFamily = f.value;
       b.addEventListener('click', function() {
         fontPanel.classList.remove('show');
@@ -1118,13 +1220,13 @@
     sel.innerHTML = '';
     const def = document.createElement('option');
     def.value = '';
-    def.textContent = '默认字体';
+    def.textContent = T('defaultFont');
     sel.appendChild(def);
     FONT_OPTIONS.forEach(function(f) {
       if (f.value === 'inherit') return;
       const o = document.createElement('option');
       o.value = f.value;
-      o.textContent = f.name;
+      o.textContent = T(f.key);
       sel.appendChild(o);
     });
     // 浏览器会把 font-family 序列化成 "KaiTi, 楷体, serif"（去掉引号），
@@ -1142,8 +1244,8 @@
     box.innerHTML = '';
     const none = document.createElement('div');
     none.className = 'sw none' + (_editColor ? '' : ' selected');
-    none.textContent = '无';
-    none.title = '默认颜色';
+    none.textContent = T('none');
+    none.title = T('defaultColor');
     none.onclick = function() {
       _editColor = '';
       Array.from(box.children).forEach(function(c) { c.classList.remove('selected'); });
@@ -1175,16 +1277,16 @@
     _editingType = type;
     _editingEl = el;
     if (type === 'shatter') {
-      editTitle.textContent = '编辑碎裂效果';
-      editLabelA.textContent = '原文（点击前显示）';
-      editLabelB.textContent = '点击后内容';
+      editTitle.textContent = T('editTitleShatter');
+      editLabelA.textContent = T('aShatter');
+      editLabelB.textContent = T('bShatter');
       editA.value = _markerText(el);
       const after = el.nextElementSibling;
       editB.value = (after && after.classList.contains('wy-after-shatter')) ? after.textContent : '';
     } else {
-      editTitle.textContent = '编辑展开效果';
-      editLabelA.textContent = '展开标题（正文中显示）';
-      editLabelB.textContent = '展开内容';
+      editTitle.textContent = T('editTitleExpand');
+      editLabelA.textContent = T('aExpand');
+      editLabelB.textContent = T('bExpand');
       editA.value = _markerText(el);
       const hidden = _expandHidden(el);
       editB.value = hidden ? hidden.textContent : '';
@@ -1205,7 +1307,7 @@
     const a = (editA.value || '').trim();
     const b = editB.value || '';
     if (_editingType === 'shatter') {
-      _setMarkerText(_editingEl, a || '点击碎裂');
+      _setMarkerText(_editingEl, a || T('shatterPh'));
       let after = _editingEl.nextElementSibling;
       if (!after || !after.classList.contains('wy-after-shatter')) {
         after = document.createElement('span');
@@ -1214,7 +1316,7 @@
       }
       after.textContent = b;
     } else {
-      _setMarkerText(_editingEl, a || '▼ 点击展开');
+      _setMarkerText(_editingEl, a || T('expandPh'));
       if (_editingEl.getAttribute('data-mode') === 'vertical') {
         let id = _editingEl.getAttribute('data-expand-id');
         if (!id) {

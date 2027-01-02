@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'providers/document_provider.dart';
 import 'providers/preferences_provider.dart';
 import 'providers/draft_list_provider.dart';
+import 'l10n/app_l10n.dart';
 import 'pages/splash_page.dart';
 
 void main() {
@@ -28,16 +29,15 @@ class WriteYouLoveApp extends StatelessWidget {
           return MaterialApp(
             title: 'WriteYouLove',
             debugShowCheckedModeBanner: false,
-            localizationsDelegates: [
+            locale: Locale(prefs.languageCode),
+            localizationsDelegates: const [
+              AppL10nDelegate(),
               FlutterQuillLocalizations.delegate,
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],
-            supportedLocales: const [
-              Locale('en', 'US'),
-              Locale('zh', 'CN'),
-            ],
+            supportedLocales: AppL10n.supportedLocales,
             theme: _buildTheme(),
             home: const SplashPage(),
           );

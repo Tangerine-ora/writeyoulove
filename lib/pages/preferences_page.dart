@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_l10n.dart';
 import '../models/preferences.dart';
 import '../providers/preferences_provider.dart';
 
@@ -14,69 +15,80 @@ class PreferencesPage extends StatelessWidget {
     final p = prefs.prefs;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: AppBar(title: Text(context.l10n.prefsTitle)),
       body: prefs.loading || p == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _buildProfileHeader(),
+                _buildProfileHeader(context),
                 _divider(),
-                _section('普通写作'),
+                _section(context.l10n.sectionNormal),
                 SwitchListTile(
-                  title: const Text('自动首行缩进'),
-                  subtitle: const Text('回车新建段落自动加两个全角空格；Shift+Enter 软换行不触发'),
+                  title: Text(context.l10n.autoIndent),
+                  subtitle: Text(context.l10n.autoIndentDesc),
                   value: p.autoIndent,
                   onChanged: (v) => prefs.updatePrefs((pp) => pp..autoIndent = v),
                 ),
                 _divider(),
-                _section('排版预览'),
+                _section(context.l10n.sectionLayoutPreview),
                 SwitchListTile(
-                  title: const Text('翻页动画'),
+                  title: Text(context.l10n.pageTurnAnimation),
                   value: p.pageTurnAnimation,
                   onChanged: (v) => prefs.updatePrefs((pp) => pp..pageTurnAnimation = v),
                 ),
                 SwitchListTile(
-                  title: const Text('隐藏翻页按钮'),
-                  subtitle: const Text('仅支持底部翻页按钮；不支持点击翻页或键盘快捷键'),
+                  title: Text(context.l10n.hidePageTurnButton),
+                  subtitle: Text(context.l10n.hidePageTurnButtonDesc),
                   value: p.hidePageTurnButton,
                   onChanged: (v) => prefs.updatePrefs((pp) => pp..hidePageTurnButton = v),
                 ),
                 _divider(),
-                _section('字数统计规则'),
+                _section(context.l10n.sectionWordCount),
                 SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'withFullWidthSpace', label: Text('含全角空格')),
-                    ButtonSegment(value: 'withoutSpace', label: Text('不含空格')),
+                  segments: [
+                    ButtonSegment(value: 'withFullWidthSpace', label: Text(context.l10n.withFullWidthSpace)),
+                    ButtonSegment(value: 'withoutSpace', label: Text(context.l10n.withoutSpace)),
                   ],
                   selected: {p.wordCountRule},
                   onSelectionChanged: (s) =>
                       prefs.updatePrefs((pp) => pp..wordCountRule = s.first),
                 ),
                 _divider(),
-                _section('主题（预留）'),
+                _section(context.l10n.sectionLanguage),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'zh', label: Text(context.l10n.langZh)),
+                    ButtonSegment(value: 'ms', label: Text(context.l10n.langMs)),
+                  ],
+                  selected: {p.languageCode},
+                  onSelectionChanged: (s) =>
+                      prefs.updatePrefs((pp) => pp..languageCode = s.first),
+                ),
+                _divider(),
+                _section(context.l10n.sectionTheme),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Wrap(
                     spacing: 8,
                     children: [
-                      _themeChip('warmBrown', '暖棕米白', const Color(0xFF8B5A2B)),
-                      _themeChip('dark', '深色（待实现）', Colors.grey),
-                      _themeChip('inkBlue', '墨蓝（待实现）', Colors.blueGrey),
+                      _themeChip('warmBrown', context.l10n.themeWarm, const Color(0xFF8B5A2B)),
+                      _themeChip('dark', context.l10n.themeDark, Colors.grey),
+                      _themeChip('inkBlue', context.l10n.themeInk, Colors.blueGrey),
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
                 OutlinedButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('完成'),
+                  child: Text(context.l10n.done),
                 ),
               ],
             ),
     );
   }
 
-  Widget _buildProfileHeader() {
+  Widget _buildProfileHeader(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -90,9 +102,9 @@ class PreferencesPage extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('本地创作者', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
+              Text(context.l10n.localCreator, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
               const SizedBox(height: 2),
-              Text('所有内容保存在本地设备', style: TextStyle(fontSize: 12, color: const Color(0xFF795548).withOpacity(0.8))),
+              Text(context.l10n.localOnly, style: TextStyle(fontSize: 12, color: const Color(0xFF795548).withOpacity(0.8))),
             ],
           ),
         ],

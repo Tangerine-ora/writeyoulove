@@ -27,6 +27,11 @@ class Preferences {
   // ===== 新手引导 =====
   bool onboardingDone = false;
 
+  // ===== 界面语言（zh / ms）=====
+  String languageCode = 'zh';
+  // 是否已在启动弹窗里选过语言
+  bool languageChosen = false;
+
   Map<String, dynamic> toMap() => {
         'autoIndent': autoIndent,
         'defaultFontFamily': defaultFontFamily,
@@ -39,6 +44,8 @@ class Preferences {
         'wordCountRule': wordCountRule,
         'themeMode': themeMode,
         'onboardingDone': onboardingDone,
+        'languageCode': languageCode,
+        'languageChosen': languageChosen,
       };
 
   factory Preferences.fromMap(Map<String, dynamic> m) {
@@ -54,6 +61,8 @@ class Preferences {
     p.wordCountRule = m['wordCountRule'] as String? ?? 'withFullWidthSpace';
     p.themeMode = m['themeMode'] as String? ?? 'warmBrown';
     p.onboardingDone = m['onboardingDone'] as bool? ?? false;
+    p.languageCode = m['languageCode'] as String? ?? 'zh';
+    p.languageChosen = m['languageChosen'] as bool? ?? false;
     return p;
   }
 }

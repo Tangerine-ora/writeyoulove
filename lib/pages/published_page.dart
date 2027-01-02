@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_l10n.dart';
 import '../models/document.dart';
 import '../providers/preferences_provider.dart';
 import '../services/export_service.dart';
@@ -49,10 +50,10 @@ class _PublishedReaderPageState extends State<PublishedReaderPage> {
   }
 
   Future<void> _export() async {
-    final saved = await ExportService.instance.saveHtmlFile(widget.doc);
+    final saved = await ExportService.instance.saveHtmlFile(widget.doc, langCode: context.l10n.code);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(kIsWeb ? '已导出 $saved，请在浏览器下载里查看' : '已导出到 $saved')),
+      SnackBar(content: Text(kIsWeb ? context.l10n.exportedWeb(saved) : context.l10n.exportedNative(saved))),
     );
   }
 
@@ -87,7 +88,7 @@ class _PublishedReaderPageState extends State<PublishedReaderPage> {
                   ),
                 ),
                 IconButton(
-                  tooltip: '导出 HTML',
+                  tooltip: context.l10n.exportHtml,
                   icon: const Icon(Icons.file_download_outlined, color: Colors.white),
                   onPressed: _export,
                 ),

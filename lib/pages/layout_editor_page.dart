@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_l10n.dart';
 import '../models/doc_mode.dart';
 import '../models/document.dart';
 import '../providers/document_provider.dart';
@@ -43,6 +44,10 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
 
   Future<void> _injectContent() async {
     final doc = context.read<DocumentProvider>().current!;
+    // 编辑器内部面板文案跟随界面语言
+    await _platform.runJavaScript(
+      'window.__WY_SET_LOCALE__ && window.__WY_SET_LOCALE__(${jsonEncode(context.l10n.code)});',
+    );
     await _platform.runJavaScript(
       'window.__WY_LOAD_CONTENT__(${jsonEncode(doc.layoutContent)});',
     );
@@ -62,6 +67,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   Widget build(BuildContext context) {
     final doc = context.watch<DocumentProvider>().current!;
     final prefs = context.watch<PreferencesProvider>();
+    final l10n = context.l10n;
     final perPage = WordCounter.instance.countPerPage(
       doc.layoutContent,
       prefs.wordCountRule,
@@ -77,21 +83,21 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text('排版 · ${doc.title}'),
+          title: Text(l10n.layoutTitle(doc.title)),
           actions: [
             IconButton(
               icon: Icon(_showSourceView ? Icons.visibility : Icons.code),
-              tooltip: _showSourceView ? '返回可视化' : '查看源码',
+              tooltip: _showSourceView ? l10n.backToVisual : l10n.viewSource,
               onPressed: () => setState(() => _showSourceView = !_showSourceView),
             ),
             IconButton(
               icon: const Icon(Icons.remove_red_eye),
-              tooltip: '预览',
+              tooltip: l10n.preview,
               onPressed: _preview,
             ),
             IconButton(
               icon: const Icon(Icons.swap_horiz),
-              tooltip: '切换到普通写作',
+              tooltip: l10n.switchToNormal,
               onPressed: () => _showSwitchToNormal(),
             ),
           ],
@@ -123,9 +129,9 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
         maxLines: null,
         expands: true,
         style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-        decoration: const InputDecoration(
-          hintText: '微调源码，新手推荐用可视化编辑器',
-          border: OutlineInputBorder(),
+        decoration: InputDecoration(
+          hintText: context.l10n.sourceHint,
+          border: const OutlineInputBorder(),
         ),
       ),
     );
@@ -154,11 +160,11 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
         break;
       case 'z-layer':
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('页面层级设置（待实现）')),
+          SnackBar(content: Text(context.l10n.layerTodo)),
         );
       case 'page-animation':
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('翻页动画偏好（去设置页调整）')),
+          SnackBar(content: Text(context.l10n.pageTurnHint)),
         );
       default:
         _runJs('window.__WY_TOOLBAR_ACTION__("$action");');
@@ -176,7 +182,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已保存')),
+        SnackBar(content: Text(context.l10n.saved)),
       );
     }
   }
@@ -186,7 +192,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
     await context.read<DocumentProvider>().publish(publish: true);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已发布')),
+        SnackBar(content: Text(context.l10n.published)),
       );
     }
   }
@@ -194,10 +200,10 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
   Future<void> _exportHtml() async {
     await _save();
     final doc = context.read<DocumentProvider>().current!;
-    final saved = await ExportService.instance.saveHtmlFile(doc);
+    final saved = await ExportService.instance.saveHtmlFile(doc, langCode: context.l10n.code);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(kIsWeb ? '已导出 $saved，请在浏览器下载里查看' : '已导出到 $saved')),
+      SnackBar(content: Text(kIsWeb ? context.l10n.exportedWeb(saved) : context.l10n.exportedNative(saved))),
     );
   }
 
@@ -234,7 +240,7 @@ class _LayoutEditorPageState extends State<LayoutEditorPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('切换失败：$e')),
+          SnackBar(content: Text(context.l10n.switchFailed(e))),
         );
       }
     }
@@ -260,14 +266,14 @@ class _FooterBar extends StatelessWidget {
         children: [
           const Icon(Icons.menu_book_outlined, size: 15, color: Color(0xFF8B5A2B)),
           const SizedBox(width: 6),
-          Text('共 ${perPage.length} 页',
+          Text(context.l10n.pageCount(perPage.length),
               style: const TextStyle(fontSize: 12, color: Color(0xFF7A6553))),
           const Spacer(),
-          FilledButton(onPressed: onSave, child: const Text('保存')),
+          FilledButton(onPressed: onSave, child: Text(context.l10n.save)),
           const SizedBox(width: 8),
-          FilledButton.tonal(onPressed: onPublish, child: const Text('发布')),
+          FilledButton.tonal(onPressed: onPublish, child: Text(context.l10n.publish)),
           const SizedBox(width: 8),
-          TextButton(onPressed: onExport, child: const Text('导出')),
+          TextButton(onPressed: onExport, child: Text(context.l10n.export)),
         ],
       ),
     );
@@ -280,6 +286,7 @@ class _VisualToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xFFFBF5EA),
@@ -290,21 +297,21 @@ class _VisualToolbar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            _btn(Icons.add_box, '插入空白页', 'insert-page'),
-            _btn(Icons.copy, '复制当前页', 'duplicate-page'),
-            _btn(Icons.delete, '删除当前页', 'delete-page'),
+            _btn(Icons.add_box, l10n.insertPage, 'insert-page'),
+            _btn(Icons.copy, l10n.duplicatePage, 'duplicate-page'),
+            _btn(Icons.delete, l10n.deletePage, 'delete-page'),
             _sep(),
-            _btn(Icons.image, '背景设置', 'bg-setting'),
-            _btn(Icons.layers, '页面层级', 'z-layer'),
+            _btn(Icons.image, l10n.bgSetting, 'bg-setting'),
+            _btn(Icons.layers, l10n.zLayer, 'z-layer'),
             _sep(),
-            _btn(Icons.unfold_more, '横版展开', 'comp-expand-horizontal'),
-            _btn(Icons.view_agenda, '竖版展开', 'comp-expand-vertical'),
-            _btn(Icons.broken_image, '文字碎裂', 'comp-shatter'),
-            _btn(Icons.navigate_next, '翻页锚点', 'comp-pagebreak'),
+            _btn(Icons.unfold_more, l10n.expandHorizontal, 'comp-expand-horizontal'),
+            _btn(Icons.view_agenda, l10n.expandVertical, 'comp-expand-vertical'),
+            _btn(Icons.broken_image, l10n.shatter, 'comp-shatter'),
+            _btn(Icons.navigate_next, l10n.pagebreakAnchor, 'comp-pagebreak'),
             _sep(),
-            _btn(Icons.text_fields, '文字衬底', 'text-bg'),
-            _btn(Icons.font_download, '字体', 'font-family'),
-            _btn(Icons.format_color_text, '文字颜色', 'text-color'),
+            _btn(Icons.text_fields, l10n.textBg, 'text-bg'),
+            _btn(Icons.font_download, l10n.fontFamilyLabel, 'font-family'),
+            _btn(Icons.format_color_text, l10n.textColor, 'text-color'),
           ],
         ),
       ),

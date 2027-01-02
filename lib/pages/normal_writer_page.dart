@@ -1,11 +1,10 @@
 import 'dart:convert';
 
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as quill;
 import 'package:provider/provider.dart';
 
+import '../l10n/app_l10n.dart';
 import '../models/document.dart';
 import '../models/doc_mode.dart';
 import '../providers/document_provider.dart';
@@ -203,7 +202,7 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
               valueListenable: _canUndo,
               builder: (context, can, _) => IconButton(
                 icon: const Icon(Icons.undo),
-                tooltip: '撤销',
+                tooltip: context.l10n.undo,
                 onPressed: can ? _undo : null,
               ),
             ),
@@ -211,11 +210,11 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
               valueListenable: _canRedo,
               builder: (context, can, _) => IconButton(
                 icon: const Icon(Icons.redo),
-                tooltip: '重做',
+                tooltip: context.l10n.redo,
                 onPressed: can ? _redo : null,
               ),
             ),
-            IconButton(icon: const Icon(Icons.swap_horiz), tooltip: '切换到排版模式', onPressed: _showModeSwitchToLayout),
+            IconButton(icon: const Icon(Icons.swap_horiz), tooltip: context.l10n.switchToLayout, onPressed: _showModeSwitchToLayout),
           ],
         ),
         body: Column(
@@ -237,7 +236,7 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
     final deltaJson = jsonEncode(_controller.document.toDelta().toJson());
     await context.read<DocumentProvider>().saveCurrent(newContent: deltaJson);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.saved)));
     }
   }
 
@@ -245,7 +244,7 @@ class _NormalWriterPageState extends State<NormalWriterPage> {
     await _save();
     await context.read<DocumentProvider>().publish(publish: true);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已发布')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.published)));
     }
   }
 
@@ -319,17 +318,17 @@ class _FooterBar extends StatelessWidget {
       color: const Color(0xFFF2E9DA),
       child: Row(
         children: [
-          Text('字数：$wordCount', style: const TextStyle(fontSize: 12, color: Color(0xFF795548))),
+          Text(context.l10n.wordCount(wordCount), style: const TextStyle(fontSize: 12, color: Color(0xFF795548))),
           const Spacer(),
           FilledButton.tonal(onPressed: () async {
             final state = context.findAncestorStateOfType<_NormalWriterPageState>();
             await state?._save();
-          }, child: const Text('保存')),
+          }, child: Text(context.l10n.save)),
           const SizedBox(width: 8),
           FilledButton.tonal(onPressed: () async {
             final state = context.findAncestorStateOfType<_NormalWriterPageState>();
             await state?._publish();
-          }, child: const Text('发布')),
+          }, child: Text(context.l10n.publish)),
         ],
       ),
     );

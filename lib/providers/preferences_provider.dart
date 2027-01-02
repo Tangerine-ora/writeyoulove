@@ -38,4 +38,6 @@ class PreferencesProvider with ChangeNotifier {
   String get wordCountRule => _prefs?.wordCountRule ?? 'withFullWidthSpace';
   String get themeMode => _prefs?.themeMode ?? 'warmBrown';
   bool get onboardingDone => _prefs?.onboardingDone ?? false;
+  String get languageCode => _prefs?.languageCode ?? 'zh';
+  bool get languageChosen => _prefs?.languageChosen ?? false;
 }

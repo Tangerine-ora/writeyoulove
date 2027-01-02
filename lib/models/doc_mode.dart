@@ -1,4 +1,6 @@
 /// 三模式枚举
+import '../l10n/app_l10n.dart';
+
 enum DocMode { normalWrite, layout, developer }
 
 extension DocModeX on DocMode {
@@ -8,10 +10,11 @@ extension DocModeX on DocMode {
         DocMode.developer => 'developer',
       };
 
-  String get label => switch (this) {
-        DocMode.normalWrite => '普通写作',
-        DocMode.layout => '排版模式',
-        DocMode.developer => '开发者模式',
+  /// 模式显示名随界面语言变化
+  String labelFor(AppL10n l) => switch (this) {
+        DocMode.normalWrite => l.modeNormal,
+        DocMode.layout => l.modeLayout,
+        DocMode.developer => l.modeDev,
       };
 
   static DocMode fromString(String s) => switch (s) {

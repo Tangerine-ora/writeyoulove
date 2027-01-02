@@ -61,17 +61,6 @@ class Document {
     updatedAt = DateTime.now().millisecondsSinceEpoch;
   }
 
-  String get modeLabel {
-    switch (docMode) {
-      case DocMode.normalWrite:
-        return '文本';
-      case DocMode.layout:
-        return '排版';
-      case DocMode.developer:
-        return '开发者';
-    }
-  }
-
   Map<String, dynamic> toMap() => {
         'id': id,
         'title': title,

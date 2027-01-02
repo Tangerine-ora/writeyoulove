@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../db/repositories/document_repository.dart';
+import '../l10n/app_l10n.dart';
 import '../models/document.dart';
 import '../models/doc_mode.dart';
 import '../providers/document_provider.dart';
@@ -35,8 +36,72 @@ class _DraftListPageState extends State<DraftListPage> {
       if (!mounted) return;
       context.read<DraftListProvider>().refresh();
       _loadPublished();
-      _maybeShowOnboarding();
+      await _maybeChooseLanguage();
+      if (!mounted) return;
+      await _maybeShowOnboarding();
     });
+  }
+
+  /// 首次打开先让用户选界面语言，之后可在设置里更换
+  Future<void> _maybeChooseLanguage() async {
+    final prefs = context.read<PreferencesProvider>();
+    for (var i = 0; i < 12 && prefs.loading; i++) {
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
+    if (!mounted || prefs.languageChosen) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(ctx.l10n.chooseLanguageTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                ctx.l10n.chooseLanguageHint,
+                style: const TextStyle(fontSize: 12, color: Color(0xFF795548)),
+              ),
+              const SizedBox(height: 16),
+              _langOption(ctx, 'zh', '中文', ctx.l10n.chooseLanguageZhDesc),
+              const SizedBox(height: 8),
+              _langOption(ctx, 'ms', 'Bahasa Melayu', ctx.l10n.chooseLanguageMsDesc),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _langOption(BuildContext ctx, String code, String title, String subtitle) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        side: const BorderSide(color: Color(0xFFE6D8C3)),
+        foregroundColor: const Color(0xFF3E2723),
+        alignment: Alignment.centerLeft,
+      ),
+      onPressed: () async {
+        await ctx.read<PreferencesProvider>().updatePrefs((p) {
+          p.languageCode = code;
+          p.languageChosen = true;
+          return p;
+        });
+        if (ctx.mounted) Navigator.pop(ctx);
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF795548))),
+        ],
+      ),
+    );
   }
 
   /// 首次启动自动展示新手引导，之后可通过顶栏 ? 再次打开
@@ -56,33 +121,33 @@ class _DraftListPageState extends State<DraftListPage> {
     final openDemo = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('欢迎来到 WriteYouLove'),
+        title: Text(ctx.l10n.guideTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             _GuideLine(
               icon: Icons.edit_note,
-              title: '三种模式',
-              desc: '普通写作、排版可视化、开发者模式，三套内容互不覆盖，随时切换。',
+              title: ctx.l10n.guideModesTitle,
+              desc: ctx.l10n.guideModesDesc,
             ),
-            SizedBox(height: 14),
+            const SizedBox(height: 14),
             _GuideLine(
               icon: Icons.auto_awesome,
-              title: '排版效果',
-              desc: '点「文字碎裂 / 展开」插入效果，之后点组件随时改内容、字体和颜色。',
+              title: ctx.l10n.guideEffectTitle,
+              desc: ctx.l10n.guideEffectDesc,
             ),
-            SizedBox(height: 14),
+            const SizedBox(height: 14),
             _GuideLine(
               icon: Icons.menu_book,
-              title: '预览与发布',
-              desc: '预览里可以翻页查看效果，满意后发布成可阅读的作品。',
+              title: ctx.l10n.guidePublishTitle,
+              desc: ctx.l10n.guidePublishDesc,
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('先逛逛')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('打开示例')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.guideBrowse)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.l10n.guideOpenDemo)),
         ],
       ),
     );
@@ -129,14 +194,14 @@ class _DraftListPageState extends State<DraftListPage> {
     return Scaffold(
       appBar: AppBar(
         title: _selectMode
-            ? Text('已选 ${_selected.length} 项')
+            ? Text(context.l10n.selectedCount(_selected.length))
             : const Text('WriteYouLove'),
         centerTitle: false,
         actions: [
           if (_selectMode)
             IconButton(
               icon: const Icon(Icons.delete),
-              tooltip: '批量删除',
+              tooltip: context.l10n.batchDelete,
               onPressed: _selected.isEmpty
                   ? null
                   : () async {
@@ -151,12 +216,12 @@ class _DraftListPageState extends State<DraftListPage> {
           if (!_selectMode) ...[
             IconButton(
               icon: const Icon(Icons.help_outline),
-              tooltip: '新手引导',
+              tooltip: context.l10n.help,
               onPressed: _showGuide,
             ),
             IconButton(
               icon: const Icon(Icons.filter_list),
-              tooltip: '筛选与搜索',
+              tooltip: context.l10n.filterSearch,
               onPressed: _showFilterSheet,
             ),
             // 头像 → 设置页
@@ -179,7 +244,7 @@ class _DraftListPageState extends State<DraftListPage> {
           if (_selectMode)
             IconButton(
               icon: const Icon(Icons.close),
-              tooltip: '退出选择',
+              tooltip: context.l10n.exitSelect,
               onPressed: () => setState(() {
                 _selected.clear();
                 _selectMode = false;
@@ -200,10 +265,10 @@ class _DraftListPageState extends State<DraftListPage> {
               children: [
                 _buildActiveFilterChip(),
                 if (_publishedDocs.isNotEmpty) ...[
-                  _sectionHeader('我的发布'),
+                  _sectionHeader(context.l10n.sectionPublished),
                   _buildPublishedStrip(),
                 ],
-                _sectionHeader('草稿'),
+                _sectionHeader(context.l10n.sectionDrafts),
                 if (drafts.isEmpty)
                   _buildEmpty()
                 else
@@ -353,7 +418,7 @@ class _DraftListPageState extends State<DraftListPage> {
     s = s.replaceAll(RegExp(r'<[^>]+>'), '');
     s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (s.length > 30) s = s.substring(0, 30);
-    return s.isEmpty ? '暂无简介' : s;
+    return s.isEmpty ? context.l10n.noSummary : s;
   }
 
   // =====================================
@@ -362,12 +427,13 @@ class _DraftListPageState extends State<DraftListPage> {
 
   Widget _buildActiveFilterChip() {
     final list = context.watch<DraftListProvider>();
+    final l10n = context.l10n;
     final chips = <Widget>[];
     if (list.modeFilter != null) {
-      chips.add(_activeChip('筛选：${list.modeFilter!.label}', () => list.setModeFilter(null)));
+      chips.add(_activeChip(l10n.filterChip(list.modeFilter!.labelFor(l10n)), () => list.setModeFilter(null)));
     }
     if (list.keyword.trim().isNotEmpty) {
-      chips.add(_activeChip('搜索：${list.keyword.trim()}', () => list.setKeyword('')));
+      chips.add(_activeChip(l10n.searchChip(list.keyword.trim()), () => list.setKeyword('')));
     }
     if (chips.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -420,7 +486,7 @@ class _DraftListPageState extends State<DraftListPage> {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: Row(
                     children: [
-                      const Text('筛选与搜索', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
+                      Text(ctx.l10n.filterSearch, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
                       const Spacer(),
                       IconButton(
                         icon: const Icon(Icons.close),
@@ -433,19 +499,19 @@ class _DraftListPageState extends State<DraftListPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: TextField(
                     controller: kwCtrl,
-                    decoration: const InputDecoration(
-                      hintText: '搜索标题或正文…',
-                      prefixIcon: Icon(Icons.search, size: 20),
+                    decoration: InputDecoration(
+                      hintText: ctx.l10n.searchHint,
+                      prefixIcon: const Icon(Icons.search, size: 20),
                       isDense: true,
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     onChanged: list.setKeyword,
                   ),
                 ),
-                _filterOption('全部', null, current, Icons.all_inclusive),
-                _filterOption('文本模式', DocMode.normalWrite, current, Icons.edit_note),
-                _filterOption('排版模式', DocMode.layout, current, Icons.picture_as_pdf),
-                _filterOption('开发者模式', DocMode.developer, current, Icons.code),
+                _filterOption(ctx.l10n.filterAll, null, current, Icons.all_inclusive),
+                _filterOption(ctx.l10n.modeNormal, DocMode.normalWrite, current, Icons.edit_note),
+                _filterOption(ctx.l10n.modeLayout, DocMode.layout, current, Icons.picture_as_pdf),
+                _filterOption(ctx.l10n.modeDev, DocMode.developer, current, Icons.code),
                 const SizedBox(height: 12),
               ],
             ),
@@ -496,15 +562,15 @@ class _DraftListPageState extends State<DraftListPage> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
                   children: [
-                    const Text('选择创作模式', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
+                    Text(ctx.l10n.modePickTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF3E2723))),
                     const Spacer(),
                     IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                   ],
                 ),
               ),
-              _modeOption(DocMode.normalWrite, Icons.edit_note, '纯文本写作', '适合写小说、散文、日常稿'),
-              _modeOption(DocMode.layout, Icons.picture_as_pdf, '排版可视化', 'WebView 所见即所得，支持分页'),
-              _modeOption(DocMode.developer, Icons.code, '开发者模式', '手写原生 HTML，完全可控'),
+              _modeOption(DocMode.normalWrite, Icons.edit_note, ctx.l10n.modeNormal, ctx.l10n.modeNormalDesc),
+              _modeOption(DocMode.layout, Icons.picture_as_pdf, ctx.l10n.modeLayout, ctx.l10n.modeLayoutDesc),
+              _modeOption(DocMode.developer, Icons.code, ctx.l10n.modeDev, ctx.l10n.modeDevDesc),
               const SizedBox(height: 12),
             ],
           ),
@@ -548,23 +614,23 @@ class _DraftListPageState extends State<DraftListPage> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('输入标题'),
+        title: Text(ctx.l10n.enterTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
-              child: Text('模式：${mode.label}', style: TextStyle(fontSize: 12, color: color)),
+              child: Text(ctx.l10n.modePrefix + mode.labelFor(ctx.l10n), style: TextStyle(fontSize: 12, color: color)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: nameCtrl,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: '文档标题',
-                hintText: '未命名文档',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: ctx.l10n.docTitleLabel,
+                hintText: ctx.l10n.untitled,
+                border: const OutlineInputBorder(),
               ),
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _createAndClose(ctx, nameCtrl, mode),
@@ -572,11 +638,11 @@ class _DraftListPageState extends State<DraftListPage> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.cancel)),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: color),
             onPressed: () => _createAndClose(ctx, nameCtrl, mode),
-            child: const Text('创建'),
+            child: Text(ctx.l10n.create),
           ),
         ],
       ),
@@ -586,7 +652,7 @@ class _DraftListPageState extends State<DraftListPage> {
   Future<void> _createAndClose(BuildContext ctx, TextEditingController nameCtrl, DocMode mode) async {
     Navigator.pop(ctx);
     if (!mounted) return;
-    final title = nameCtrl.text.trim().isEmpty ? '未命名文档' : nameCtrl.text.trim();
+    final title = nameCtrl.text.trim().isEmpty ? context.l10n.untitled : nameCtrl.text.trim();
     await context.read<DocumentProvider>().createNew(title: title, docMode: mode);
     if (!mounted) return;
     Navigator.push(
@@ -670,14 +736,14 @@ class _DraftListPageState extends State<DraftListPage> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(color: const Color(0xFFD7C4A8).withOpacity(0.3), borderRadius: BorderRadius.circular(4)),
-                          child: const Text('草稿', style: TextStyle(fontSize: 11, color: Color(0xFF795548))),
+                          child: Text(context.l10n.draftBadge, style: const TextStyle(fontSize: 11, color: Color(0xFF795548))),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(_previewOf(doc), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Color(0xFF795548))),
                     const SizedBox(height: 4),
-                    Text('${doc.modeLabel} · ${_fmtTime(doc.updatedAt)}', style: const TextStyle(fontSize: 11, color: Color(0xFF795548))),
+                    Text('${doc.docMode.labelFor(context.l10n)} · ${_fmtTime(doc.updatedAt)}', style: const TextStyle(fontSize: 11, color: Color(0xFF795548))),
                   ],
                 ),
               ),
@@ -697,7 +763,7 @@ class _DraftListPageState extends State<DraftListPage> {
           children: [
             const Icon(Icons.inbox, size: 64, color: Color(0xFFD7C4A8)),
             const SizedBox(height: 12),
-            Text('没有草稿，点右下角 + 创建新文档', style: TextStyle(color: Colors.grey.shade600)),
+            Text(context.l10n.emptyDrafts, style: TextStyle(color: Colors.grey.shade600)),
           ],
         ),
       ),
@@ -708,13 +774,13 @@ class _DraftListPageState extends State<DraftListPage> {
     switch (doc.docMode) {
       case DocMode.normalWrite:
         final t = _plainText(doc.rawTextContent);
-        return t.isEmpty ? '（空）' : t;
+        return t.isEmpty ? context.l10n.emptyContent : t;
       case DocMode.layout:
         final t = _plainText(doc.layoutContent);
-        return t.isEmpty ? '排版模式 · ${doc.layoutContent.length} 字符' : t;
+        return t.isEmpty ? context.l10n.layoutChars(doc.layoutContent.length) : t;
       case DocMode.developer:
         final t = _plainText(doc.devContent);
-        return t.isEmpty ? '开发者模式 · ${doc.devContent.length} 字符' : t;
+        return t.isEmpty ? context.l10n.devChars(doc.devContent.length) : t;
     }
   }
 
@@ -745,7 +811,7 @@ class _DraftListPageState extends State<DraftListPage> {
     final dt = DateTime.fromMillisecondsSinceEpoch(ms);
     final now = DateTime.now();
     if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
-      return '今天 ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      return context.l10n.todayAt('${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}');
     }
     return '${dt.year}-${dt.month}-${dt.day}';
   }

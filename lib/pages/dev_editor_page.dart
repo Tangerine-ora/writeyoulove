@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../constants/app_constants.dart';
 import '../db/app_db.dart';
+import '../l10n/app_l10n.dart';
 import '../models/component_template.dart';
 import '../models/document.dart';
 import '../providers/document_provider.dart';
@@ -59,11 +60,11 @@ class _DevEditorPageState extends State<DevEditorPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text('开发者 · ${doc.title}'),
+          title: Text(context.l10n.devTitle(doc.title)),
           actions: [
-            IconButton(icon: const Icon(Icons.refresh), tooltip: '刷新预览', onPressed: _reloadPreview),
-            IconButton(icon: const Icon(Icons.widgets), tooltip: '组件模板库', onPressed: _showTemplateLibrary),
-            IconButton(icon: const Icon(Icons.save_alt), tooltip: '注册为模板', onPressed: _registerAsTemplate),
+            IconButton(icon: const Icon(Icons.refresh), tooltip: context.l10n.refreshPreview, onPressed: _reloadPreview),
+            IconButton(icon: const Icon(Icons.widgets), tooltip: context.l10n.templateLib, onPressed: _showTemplateLibrary),
+            IconButton(icon: const Icon(Icons.save_alt), tooltip: context.l10n.registerTemplate, onPressed: _registerAsTemplate),
           ],
         ),
         body: Column(
@@ -119,7 +120,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
         expands: true,
         style: const TextStyle(fontFamily: 'Consolas, Fira Code, monospace', fontSize: 13, color: Color(0xFFD4D4D4)),
         decoration: InputDecoration(
-          hintText: '<!doctype html>\n<html>\n  <body>\n    自由编写 HTML…\n  </body>\n</html>',
+          hintText: context.l10n.devHtmlPlaceholder,
           hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
           border: InputBorder.none,
         ),
@@ -137,7 +138,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
   }
 
   Future<void> _reloadPreview() async {
-    final html = _codeCtrl.text.isEmpty ? '<p>空白</p>' : _codeCtrl.text;
+    final html = _codeCtrl.text.isEmpty ? '<p>${context.l10n.blankDoc}</p>' : _codeCtrl.text;
     final wrapped = html.startsWith('<!doctype') || html.startsWith('<html')
         ? html
         : '<!doctype html><html><head><meta charset="utf-8"/></head><body>$html</body></html>';
@@ -150,7 +151,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
     await context.read<DocumentProvider>().saveCurrent(newContent: _codeCtrl.text);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已保存')),
+        SnackBar(content: Text(context.l10n.saved)),
       );
     }
   }
@@ -161,16 +162,16 @@ class _DevEditorPageState extends State<DevEditorPage> {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('注册为组件模板'),
+        title: Text(ctx.l10n.registerTemplateTitle),
         content: TextField(
           controller: nameController,
-          decoration: const InputDecoration(labelText: '模板名称'),
+          decoration: InputDecoration(labelText: ctx.l10n.templateName),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.cancel)),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, nameController.text.trim()),
-            child: const Text('保存'),
+            child: Text(ctx.l10n.save),
           ),
         ],
       ),
@@ -181,7 +182,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
     if (!validateTemplateHtml(html)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('模板非法：不得包含 script / iframe')),
+        SnackBar(content: Text(context.l10n.templateIllegal)),
       );
       return;
     }
@@ -198,7 +199,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
     await db.saveAllTemplates(templates);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('模板已注册')),
+        SnackBar(content: Text(context.l10n.templateRegistered)),
       );
     }
   }
@@ -217,7 +218,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('组件模板库'),
+        title: Text(ctx.l10n.templateLib),
         content: SizedBox(
           width: double.maxFinite,
           child: ListView.builder(
@@ -228,7 +229,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
               subtitle: Text(templates[i].description),
               trailing: IconButton(
                 icon: const Icon(Icons.insert_drive_file),
-                tooltip: '插入',
+                tooltip: ctx.l10n.insert,
                 onPressed: () {
                   _codeCtrl.text += '\n${templates[i].htmlTemplate}\n';
                   Navigator.pop(ctx);
@@ -238,7 +239,7 @@ class _DevEditorPageState extends State<DevEditorPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.close)),
         ],
       ),
     );
@@ -266,11 +267,11 @@ class _FooterBar extends StatelessWidget {
         children: [
           Switch(value: autoReload, onChanged: onAutoReloadChanged),
           const SizedBox(width: 4),
-          const Text('实时预览', style: TextStyle(fontSize: 12)),
+          Text(context.l10n.realtimePreview, style: const TextStyle(fontSize: 12)),
           const SizedBox(width: 16),
-          Text('$charCount 字符', style: const TextStyle(fontSize: 12, color: Color(0xFF795548))),
+          Text(context.l10n.charCount(charCount), style: const TextStyle(fontSize: 12, color: Color(0xFF795548))),
           const Spacer(),
-          FilledButton.tonal(onPressed: onSave, child: const Text('保存草稿')),
+          FilledButton.tonal(onPressed: onSave, child: Text(context.l10n.saveDraft)),
         ],
       ),
     );

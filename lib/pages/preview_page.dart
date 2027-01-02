@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_l10n.dart';
 import '../models/document.dart';
 import '../providers/preferences_provider.dart';
 import 'webview_platform.dart';
@@ -54,7 +55,7 @@ class _PreviewPageState extends State<PreviewPage> {
   Widget build(BuildContext context) {
     final prefs = context.watch<PreferencesProvider>();
     return Scaffold(
-      appBar: AppBar(title: Text('预览 · ${widget.doc.title}')),
+      appBar: AppBar(title: Text(context.l10n.previewTitle(widget.doc.title))),
       // 翻页栏放在 iframe 外面（而不是叠在上面）：
       // WebView 是原生 DOM 元素，叠在上面的 Flutter 按钮容易被它挡住点不到
       body: Column(

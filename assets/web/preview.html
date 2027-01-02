@@ -329,8 +329,26 @@
     if (next) next.disabled = currentIdx >= pages.length - 1;
   }
 
+  // ===== 界面语言（导出文件的翻页条）=====
+  const WY_I18N = {
+    zh: { prev: '‹ 上一页', next: '下一页 ›' },
+    ms: { prev: '‹ Sebelum', next: 'Seterusnya ›' },
+  };
+  let WY_LANG = 'zh';
+  function _applyLocale(code) {
+    WY_LANG = code === 'ms' ? 'ms' : 'zh';
+    document.documentElement.lang = WY_LANG;
+    const t = WY_I18N[WY_LANG];
+    const prev = document.getElementById('wy-prev');
+    const next = document.getElementById('wy-next');
+    if (prev) prev.textContent = t.prev;
+    if (next) next.textContent = t.next;
+  }
+  window.__WY_SET_LOCALE__ = _applyLocale;
+
   // 导出文件入口：打开翻页条 + 载入正文
-  window.__WY_EXPORT_LOAD__ = function(html) {
+  window.__WY_EXPORT_LOAD__ = function(html, langCode) {
+    _applyLocale(langCode);
     document.body.classList.add('wy-with-pager');
     window.__WY_PREVIEW_LOAD__(html, true);
     const prev = document.getElementById('wy-prev');
