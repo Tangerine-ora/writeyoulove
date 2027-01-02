@@ -31,15 +31,28 @@ class _DraftListPageState extends State<DraftListPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _bootstrap();
+    });
+  }
+
+  /// 启动流程：每一步单独兜错，避免某一环失败把后续（语言选择、引导）全部吞掉
+  Future<void> _bootstrap() async {
+    try {
+      await _maybeChooseLanguage();
+      if (!mounted) return;
       // 预置示例文档（已存在则跳过）
       await DocumentRepository.instance.ensureDemoDocument();
       if (!mounted) return;
       context.read<DraftListProvider>().refresh();
       _loadPublished();
-      await _maybeChooseLanguage();
-      if (!mounted) return;
       await _maybeShowOnboarding();
-    });
+    } catch (e) {
+      debugPrint('WriteYouLove 启动步骤失败: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('启动失败：$e')),
+      );
+    }
   }
 
   /// 首次打开先让用户选界面语言，之后可在设置里更换
@@ -653,7 +666,15 @@ class _DraftListPageState extends State<DraftListPage> {
     Navigator.pop(ctx);
     if (!mounted) return;
     final title = nameCtrl.text.trim().isEmpty ? context.l10n.untitled : nameCtrl.text.trim();
-    await context.read<DocumentProvider>().createNew(title: title, docMode: mode);
+    try {
+      await context.read<DocumentProvider>().createNew(title: title, docMode: mode);
+    } catch (e) {
+      debugPrint('创建文档失败: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('创建失败：$e')));
+      return;
+    }
     if (!mounted) return;
     Navigator.push(
       context,

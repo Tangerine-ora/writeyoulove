@@ -10,6 +10,26 @@ import 'l10n/app_l10n.dart';
 import 'pages/splash_page.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  // release 模式下 widget 出错默认只给一块灰屏，这里改成把错误文本画出来，
+  // 方便在真机上直接看到原因
+  ErrorWidget.builder = (details) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          color: const Color(0xFFFDF8F0),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: Text(
+              '渲染出错：${details.exceptionAsString()}',
+              style: const TextStyle(color: Color(0xFFB00020), fontSize: 13),
+            ),
+          ),
+        ),
+      );
+  FlutterError.onError = (details) {
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
   runApp(const WriteYouLoveApp());
 }
 

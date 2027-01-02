@@ -12,9 +12,16 @@ class PreferencesProvider with ChangeNotifier {
   bool get loading => _loading;
 
   Future<void> load() async {
-    _prefs = await PreferencesRepository.instance.get();
-    _loading = false;
-    notifyListeners();
+    try {
+      _prefs = await PreferencesRepository.instance.get();
+    } catch (e) {
+      // 读不到就退回默认值，否则启动页会一直卡在 loading
+      debugPrint('读取偏好失败，使用默认值: $e');
+      _prefs = Preferences();
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
   }
 
   Future<void> reload() async {
@@ -26,7 +33,12 @@ class PreferencesProvider with ChangeNotifier {
   Future<void> updatePrefs(Preferences Function(Preferences p) updater) async {
     if (_prefs == null) await load();
     _prefs = updater(_prefs!);
-    await PreferencesRepository.instance.save(_prefs!);
+    try {
+      await PreferencesRepository.instance.save(_prefs!);
+    } catch (e) {
+      // 写盘失败不影响界面状态，至少让本次操作在内存里生效
+      debugPrint('保存偏好失败: $e');
+    }
     notifyListeners();
   }
 

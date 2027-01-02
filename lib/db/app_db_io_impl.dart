@@ -13,8 +13,15 @@ class AppDbPlatform extends AppDbPlatformBase {
 
   Future<String> get _dirPath async {
     if (_dir != null) return _dir!;
-    final d = await getApplicationDocumentsDirectory();
-    _dir = d.path;
+    try {
+      final d = await getApplicationDocumentsDirectory();
+      _dir = d.path;
+    } catch (_) {
+      // path_provider 不可用时退回临时目录，避免整个应用读写全废
+      final fallback = Directory('${Directory.systemTemp.path}/writeyoulove');
+      await fallback.create(recursive: true);
+      _dir = fallback.path;
+    }
     return _dir!;
   }
 
